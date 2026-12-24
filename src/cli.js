@@ -123,7 +123,9 @@ if (cmd === 'fake' || cmd === '--fake') {
       else if (/"loggedIn":\s*false/.test(spawnSync('claude', ['auth', 'status'], { encoding: 'utf8', timeout: 15000 }).stdout || '')) console.error('Careful: Claude Code says it is not signed in for this user. Run `claude`, then /login; until then every message fails.');
     } else if (kind === 'command') c.agent = { kind, command: v.command || was.command || (await ask('The command', '--command')), plain: v.plain ?? was.plain ?? false };
     else fail(`"${kind}" is no agent this service knows: bb, claude or command.`);
-    c.name = v.name ?? c.name ?? { bb: 'bb', claude: 'Claude Code', command: 'Command' }[kind];
+    // A name nobody chose goes with the agent: after a change of agent the app must not show the old one's.
+    const usual = { bb: 'bb', claude: 'Claude Code', command: 'Command' };
+    c.name = v.name ?? (c.name && c.name !== usual[old?.agent?.kind] ? c.name : usual[kind]);
     for (const [flag, k] of [['open', 'open'], ['not-heard', 'notHeard'], ['on-report', 'onReport'], ['on-data', 'onData']]) if (v[flag] !== undefined) c[k] = v[flag] || null;
     if (v.meetings) c.meetings = ['own', 'usual', 'off'].includes(v.meetings) ? v.meetings : fail('--meetings is own, usual or off.');
     if (c.meetings === 'usual' && kind !== 'bb') fail('--meetings usual exists only with bb.');

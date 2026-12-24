@@ -1,5 +1,5 @@
 {
-  "name": "dictate-and-delegate-link",
+  "name": "dd-link",
   "version": "0.1.0",
   "description": "The small service between the voice app Dictate & Delegate and your own agent",
   "license": "MIT",
