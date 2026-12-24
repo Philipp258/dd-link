@@ -1,0 +1,12 @@
+{
+  "name": "dictate-and-delegate-link",
+  "version": "0.1.0",
+  "description": "The small service between the voice app Dictate & Delegate and your own agent",
+  "license": "MIT",
+  "type": "module",
+  "private": true,
+  "bin": { "dd-link": "src/cli.js" },
+  "engines": { "node": ">=22.13" },
+  "scripts": { "test": "node --test --test-concurrency=2 \"test/*.test.js\"" },
+  "dependencies": { "qrcode-terminal": "0.12.0", "ws": "8.18.3" }
+}
