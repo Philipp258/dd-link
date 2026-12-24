@@ -1,60 +1,92 @@
-# Dictate & Delegate Link
+# dd-link
 
-The small service between the voice app [Dictate & Delegate](https://github.com/Philipp258/dictate-and-delegate) and your own agent.
+**Talk to Claude Code, or another agent of your own, from your phone or Mac. You speak, it works on your machine, and you hear the answer.**
 
-The app records, writes down, reads aloud and inserts. It sends its text to one address and doesn't know what is behind it. This service is that address: it keeps one WebSocket open with the app, hands each message to your agent together with what the agent has to know, and sends the answer back sentence by sentence while it is being written. You install this one thing next to your agent; the agent needs no skill.
+The talking happens in a voice app, [Dictate & Delegate](https://github.com/Philipp258/dictate-and-delegate) (Android and Mac, free and open source). The app writes down what you say and reads answers aloud, but it doesn't know any agent. dd-link is the missing piece between the two: a small service that runs next to your agent.
+
+<p align="center">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="docs/images/way-dark.svg">
+<img src="docs/images/way-light.svg" width="620" alt="The voice app on your phone or Mac sends what you say as text to dd-link on your computer or server. dd-link passes it to your agent and sends the answer back.">
+</picture>
+</p>
+
+For example, you are out for a walk and say: *"Why did the export fail last night?"* Claude Code looks into it in your project folder at home. You hear the answer sentence by sentence, while it is still being written, and can talk over it.
+
+There are three ways to talk to your agent in the app:
+
+- **A call.** Hands-free: you talk, the answer is read aloud, you go on.
+- **A dictation.** You say one thing in any app and send it to your agent. The answer comes when it is ready. If it is a text you asked for, an email say, the app offers to insert it where you are writing.
+- **A meeting.** The app writes down a whole meeting, and your agent follows it and keeps a page about it.
+
+Only text reaches dd-link. Your voice goes from the app to the speech provider you choose there.
 
 ## Set it up
 
-You need [Node.js](https://nodejs.org) 22.13 or newer on the machine your agent runs on (Linux or Mac).
+You need:
+
+- an agent on a Linux machine or a Mac: Claude Code, a chat in [bb](https://getbb.app) (a free app that runs coding agents as chats on your machine), or any program that reads text and prints an answer. It is used every day with bb on Linux; Claude Code alone and the Mac were tried once ([known gaps](#known-gaps)).
+- [Node.js](https://nodejs.org) 22.13 or newer on that machine
+- a way for your phone to reach it: [Tailscale](https://tailscale.com/download) (free) for a computer at home, or [Caddy](https://caddyserver.com/docs/install) on a server with a public address. Not needed if the app runs on the same machine.
+- the [voice app](https://github.com/Philipp258/dictate-and-delegate) on your phone or Mac. It needs your own keys at the model providers, which you pay per use.
+
+**1. Install it** on the machine your agent runs on:
 
 ```sh
 git clone https://github.com/Philipp258/dd-link.git
 cd dd-link
 npm install --omit=dev
-npm link                  # makes the command dd-link; without it, write: node src/cli.js …
-dd-link setup
+npm link                  # makes the command dd-link; may need sudo
 ```
 
-It asks which agent is behind it and how the app gets there, starts itself as a service (systemd, or launchd on a Mac, which is not tried yet), and shows a link and a QR code. Put the link into the app. That's all. (`npm link` may need `sudo`, depending on how Node was installed. The service itself doesn't need it.)
-
-The same without questions:
+**2. Run `dd-link setup`.** It asks which agent you have and how your phone reaches this machine, starts itself as a service, and shows a link and a QR code. For Claude Code on a computer at home, the same without questions:
 
 ```sh
-dd-link setup --agent bb --chat thr_abc123 --address caddy --device Phone
-dd-link setup --agent claude --folder ~/work --address funnel --device Phone
-dd-link setup --agent command --command 'cat >> ~/notes.txt; echo Noted.' --plain --address local --device Mac
+dd-link setup --agent claude --folder ~/my-project --address funnel --device Phone
 ```
+
+**3. Put the link into the app:** Settings → Assistant, then paste or scan it. The app tries it at once and says what works. The link works once; another device gets its own.
+
+**4. Try it.** Start a call in the app and ask your agent something. If nothing comes back, `dd-link status` says whether the agent is there and what failed.
+
+**5. If you dictate to your agent,** choose how its answers reach you when the app is closed: [What you didn't hear](#what-you-didnt-hear).
+
+The two choices in step 2, in detail:
 
 ### The agent
 
 | `--agent` | What is behind it |
 |---|---|
-| `bb` | A chat in [bb](https://getbb.app) on the same machine (`--chat thr_…`, the last part of its address). Hears of new text at once over bb's own realtime connection. |
-| `claude` | Claude Code on its own, working in `--folder`. It must be signed in for the user the service runs as (`claude`, then `/login`). It can't ask you for permissions: give it what it may do with `--claude-args="--permission-mode acceptEdits"` or in the folder's settings. |
-| `command` | Any program. It gets the message on its input; what it prints is the answer. With `--plain` it gets only your words, otherwise also what an agent has to know. |
+| `bb` | A chat in [bb](https://getbb.app) on the same machine: `--chat thr_…`, which is the last part of the chat's web address. |
+| `claude` | Claude Code on its own, working in `--folder`. It keeps one conversation going, apart from those in your terminal. It must be signed in for the user who runs `dd-link setup` (`claude`, then `/login`). It can't ask you for permissions, and what it isn't allowed is refused: say what it may do with `--claude-args="--permission-mode acceptEdits"` or in the folder's settings. |
+| `command` | Any program. It gets the message on its input; what it prints is the answer. With `--plain` it gets only your words, otherwise also the [instructions](#what-the-agent-is-told) for an agent. |
 
-Something else: [a connector is one small file](src/connectors/README.md).
+For another agent, you write [one small file](src/connectors/README.md).
+
+```sh
+dd-link setup --agent bb --chat thr_abc123 --address caddy --device Phone
+dd-link setup --agent command --command 'cat >> ~/notes.txt; echo Noted.' --plain --address local --device Mac
+```
+
+(`--device` is a name of your choice for the first phone or Mac.)
 
 ### The address
 
 The service itself only listens on its own machine. The app reaches it through one of these:
 
-| | For | Costs | Account | Address | Who can read along |
-|---|---|---|---|---|---|
-| `--address caddy` | a server with a public IP and [Caddy](https://caddyserver.com/docs/install) installed as a service | free | none | stays the same: `link-….1-2-3-4.sslip.io` (or your own with `--host-name`) | nobody; only names go to sslip.io |
-| `--address funnel` | a laptop or computer at home, with [Tailscale](https://tailscale.com/download) installed and signed in | free | Tailscale | stays the same: `machine.….ts.net` | nobody: Tailscale's relay passes it on encrypted, it is opened on your machine. The phone needs no Tailscale. |
-| `--address https://…` | whatever you set up yourself in front of `127.0.0.1:8797` | | | | |
-| `--address local` | an app on the same machine | free | none | `http://127.0.0.1:8797` | nobody |
+- **`--address funnel`**, for a computer at home. Needs [Tailscale](https://tailscale.com/download) installed and signed in there (free, with an account); the phone needs no Tailscale. The address stays the same: `machine.….ts.net`. Nobody can read along: Tailscale's relay passes it on encrypted, and it is opened on your machine.
+- **`--address caddy`**, for a server with a public IP address. Needs [Caddy](https://caddyserver.com/docs/install) installed as a service (free, no account). The address stays the same: `link-….1-2-3-4.sslip.io`, or your own with `--host-name`. Nobody can read along; the free name service sslip.io only turns the name into your IP address.
+- **`--address local`**, for an app on the same machine: `http://127.0.0.1:8797`.
+- **`--address https://…`**, for whatever you set up yourself in front of `127.0.0.1:8797`.
 
-`caddy` adds one block to `/etc/caddy/Caddyfile`, keeps a copy of the file beside it, and reloads Caddy; connections open through that Caddy at that moment can be cut. `funnel` asks you once, in the browser, to allow Funnel; it is marked as beta and has bandwidth limits without a published number.
+`caddy` adds one block to `/etc/caddy/Caddyfile`, keeps a copy of the file beside it, and reloads Caddy, so it needs the rights to do that (usually root; the service and the agent then run as root, too); connections open through that Caddy at that moment can be cut. `funnel` uses Tailscale's Funnel, which makes one port of your machine reachable from the internet. It asks you once, in the browser, to allow Funnel; it is marked as beta and has bandwidth limits without a published number.
 
 Others that work with `--address https://…`, as of December 2026 from their own documentation:
 
 - **cloudflared** without an account (`cloudflared tunnel --url http://127.0.0.1:8797`): free, good for a quick try. The address is a new one at each start, so the app needs a new link each time, and there is no promise that it stays up. With a fixed name it needs a domain of your own at Cloudflare. Cloudflare can read along.
 - **ngrok** (`ngrok http 8797`): free with an account, one fixed address, 1 GB and 20,000 requests a month. ngrok can read along on the free plan.
 
-A laptop that sleeps can't be reached. What you say then waits in the app.
+A laptop that sleeps can't be reached. What you say then waits in the app. It goes out by itself if the machine is back within 15 minutes; after that the app asks you first.
 
 ## Day to day
 
@@ -64,30 +96,36 @@ dd-link log -f                 # what happened to each message (never its text)
 dd-link device add "Mac"       # a link for another device; it works once
 dd-link device list
 dd-link device revoke "Phone"  # takes the key back; an open connection ends
-dd-link setup --name "Ada"     # changes one thing, the rest stays
+dd-link setup --name "Ada"     # the agent's name in the app; run setup again to change one thing, the rest stays
 dd-link restart
 dd-link remove                 # the service; its data stays
 ```
 
-Everything lies in `~/.dd-link`: `config.json`, `instructions.txt`, `link.db` (messages and answers, 14 days) and `files/` (what came with messages, 14 days). `--dir` keeps a second one apart, for a second agent.
+Everything lies in `~/.dd-link`: `config.json`, `instructions.txt`, `link.db` (messages and answers, 14 days) and `files/` (what came with messages, 14 days). For a second agent, run a second dd-link with `--dir` and another folder.
 
-**What the agent is told** is in `~/.dd-link/instructions.txt`. Edit it as you like; a change counts from the next message on. The whole text goes along with the first message, again after the agent's context was summarised, when you changed it, and every 50 messages; otherwise only the one line at the end of each message.
+### What the agent is told
 
-**What you didn't hear.** When a call is over and something of an answer wasn't played, when an answer is ready while no call is on, or when the agent has news, the service runs the command you set with `--not-heard`. It gets one JSON line on its input:
+An agent has to know that its answer is read aloud, or how to mark a text you want to insert. That is in `~/.dd-link/instructions.txt`. Edit it as you like; a change counts from the next message on. The whole text goes along with the first message, again after the agent's context was summarised, when you changed it, and every 50 messages; otherwise only one line at the end of each message, which says whether it came from a call or a dictation.
+
+### What you didn't hear
+
+The app itself shows no notifications of answers. When a call is over and something of an answer wasn't played, when an answer is ready while no call is on, or when the agent has news later (something it started has finished), the service runs the command you set with `--not-heard`. It gets one JSON line on its input:
 
 ```json
 {"kind": "answer", "id": "…", "text": "…", "inserts": [{"title": null, "text": "…"}], "link": "https://…"}
 ```
 
-`kind` is `answer`, `news`, `failed` or `device` (a device connected for the first time). `link` is what you gave with `--open`. The environment has `DD_KIND`, `DD_ID` and `DD_LINK`. A command that ends with an error is tried again for a day; `id` is the same then. Without a command the agent is told with your next message what you didn't hear, and **an answer to a dictation reaches you only if the app is open when it comes**. So set one if you dictate to your agent. For example, a notification on your phone through [ntfy](https://ntfy.sh) (choose a topic nobody can guess: whoever knows it can read along, and so can the server):
+`kind` is `answer`, `news`, `failed` or `device` (a device connected for the first time). `link` is the web page where the conversation can be read, if you gave one with `--open`. The environment has `DD_KIND`, `DD_ID` and `DD_LINK`. A command that ends with an error is tried again for a day; `id` is the same then. Without a command the agent is told with your next message what you didn't hear, and **an answer to a dictation reaches you only if the app is open when it comes**. So set one if you dictate to your agent. For example, a notification on your phone through [ntfy](https://ntfy.sh) (choose a topic nobody can guess: whoever knows it can read along, and so can the server):
 
 ```sh
 dd-link setup --not-heard "jq -r '.text' | curl -fsS -H 'Title: Your agent' --data-binary @- https://ntfy.sh/your-secret-topic"
 ```
 
- `--on-report` and `--on-data` work the same way for failure reports and technical data of the app.
+The app can also report its own failures, and send technical data about its speed (never text or audio). `--on-report` and `--on-data` set a command for each, in the same way. Without one, reports only go into the log and the technical data isn't sent.
 
-**Meetings.** The app can write down a whole meeting and have your agent follow it: what was said goes to it every three minutes, it keeps one page of the meeting, and the app shows that page beside the transcript. With `bb` each meeting gets a chat of its own below the chat behind the address, with the same model and settings; with `claude` a conversation of its own; `command` can't do it. `--meetings usual` puts them into the usual chat instead (bb only), `--meetings off` doesn't offer them. What the agent is told is the part `=== meeting ===` of the instructions file; without that part meetings aren't offered. In it `{{page}}` is the file it writes, `{{user}}` and `{{title}}` come from the app, and a web address the agent leaves in the file `{{link}}` becomes the page's button "open". The pages stay in `~/.dd-link/meetings/` until you delete them. Other settings for the meeting chats of bb go into `config.json`: `"agent": {…, "meetingChat": {"model": "…", "reasoningLevel": "…", "serviceTier": "…", "permissionMode": "…"}}`.
+### Meetings
+
+The app can write down a whole meeting and have your agent follow it: what was said goes to it every three minutes, it keeps one page of the meeting, and the app shows that page beside the transcript. With `bb` each meeting gets a chat of its own below the chat you chose, with the same model and settings; with `claude` a conversation of its own; `command` can't do it. `--meetings usual` puts them into the usual chat instead (bb only), `--meetings off` doesn't offer them. What the agent is told is the part `=== meeting ===` of the instructions file; without that part meetings aren't offered. In it `{{page}}` is the file it writes, `{{user}}` and `{{title}}` come from the app, and a web address the agent leaves in the file `{{link}}` becomes the page's button "open". The pages stay in `~/.dd-link/meetings/` until you delete them. Other settings for the meeting chats of bb go into `config.json`: `"agent": {…, "meetingChat": {"model": "…", "reasoningLevel": "…", "serviceTier": "…", "permissionMode": "…"}}`.
 
 ## Security
 
@@ -96,10 +134,10 @@ Whoever has the link can talk to your agent, and your agent can do what it can d
 ## Known gaps
 
 - Used daily on Linux. On a Mac all tests were run and a message went through once, with the service started from its launchd file by hand; launchd itself wasn't tried.
-- Most used with bb. The connector for Claude Code on its own is tested against a stand-in and was tried once with the real one: a call with a text to insert, news that came later, and an interrupted answer.
+- Most used with bb. The connector for Claude Code on its own has automatic tests against a simulated Claude Code and was tried once with the real one: a call with a text to insert, news that came later, and an interrupted answer.
 - If bb takes more than 20 seconds to accept a message and is restarted at that very moment, the agent can get it twice.
 - A dictation can reach the agent up to about 25 minutes after it was said: up to 15 in the app without a connection, and up to 10 here while the agent can't be reached. The app shows it as waiting all that time. After a usage limit it waits as long as bb does (6 hours at most by default).
-- After a limit bb may go on in a turn that something else began; everything the agent writes in it then counts as the answer.
+- With bb, after a usage limit, the agent may answer you together with something else it was doing; all it writes then counts as the answer to you.
 
 ## Building
 

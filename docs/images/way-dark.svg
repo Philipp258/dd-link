@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 330" width="720" height="330" role="img" aria-label="The voice app on your phone or Mac sends what you say as text to dd-link on your computer or server. dd-link passes it to your agent and sends the answer back." font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif"><rect width="720" height="330" rx="22" fill="#0c1322"/>
+<rect x="262" y="52" width="440" height="226" rx="20" fill="none" stroke="#6b7894" stroke-width="2.5" stroke-dasharray="7 7"/>
+<text x="482" y="86" font-size="19" font-weight="600" fill="#a9b4cc" text-anchor="middle">Your computer or server</text>
+<text x="116" y="86" font-size="19" font-weight="600" fill="#a9b4cc" text-anchor="middle">Phone or Mac</text>
+<rect x="18" y="112" width="196" height="138" rx="18" fill="#151e33" stroke="#f5b942" stroke-width="3"/>
+<text x="116.0" y="152" font-size="25" font-weight="700" fill="#e9edf7" text-anchor="middle">Voice app</text>
+<text x="116.0" y="177" font-size="17" font-weight="400" fill="#a9b4cc" text-anchor="middle">Dictate &amp; Delegate</text>
+<text x="116.0" y="210" font-size="18" font-weight="400" fill="#e9edf7" text-anchor="middle">writes down</text>
+<text x="116.0" y="233" font-size="18" font-weight="400" fill="#e9edf7" text-anchor="middle">and reads aloud</text>
+<rect x="284" y="112" width="176" height="138" rx="18" fill="#151e33" stroke="#e9edf7" stroke-width="3"/>
+<text x="372.0" y="152" font-size="25" font-weight="700" fill="#e9edf7" text-anchor="middle">dd-link</text>
+<text x="372.0" y="177" font-size="17" font-weight="400" fill="#a9b4cc" text-anchor="middle">this service</text>
+<text x="372.0" y="210" font-size="18" font-weight="400" fill="#e9edf7" text-anchor="middle">passes it on,</text>
+<text x="372.0" y="233" font-size="18" font-weight="400" fill="#e9edf7" text-anchor="middle">piece by piece</text>
+<rect x="524" y="112" width="160" height="138" rx="18" fill="#151e33" stroke="#7ea2ff" stroke-width="3"/>
+<text x="604.0" y="152" font-size="25" font-weight="700" fill="#e9edf7" text-anchor="middle">Agent</text>
+<text x="604.0" y="177" font-size="17" font-weight="400" fill="#a9b4cc" text-anchor="middle">e.g. Claude Code</text>
+<text x="604.0" y="210" font-size="18" font-weight="400" fill="#e9edf7" text-anchor="middle">works</text>
+<text x="604.0" y="233" font-size="18" font-weight="400" fill="#e9edf7" text-anchor="middle">and answers</text>
+<path d="M220 160H278M269 154L278 160L269 166" fill="none" stroke="#f5b942" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M278 204H220M229 198L220 204L229 210" fill="none" stroke="#7ea2ff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M466 160H518M509 154L518 160L509 166" fill="none" stroke="#f5b942" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M518 204H466M475 198L466 204L475 210" fill="none" stroke="#7ea2ff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="116" y="308" font-size="18" font-weight="400" fill="#f5b942" text-anchor="middle">what you say, as text →</text>
+<text x="604" y="308" font-size="18" font-weight="400" fill="#7ea2ff" text-anchor="middle">← the answer</text></svg>
