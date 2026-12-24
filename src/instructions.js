@@ -4,6 +4,8 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 export const DEFAULT_FILE = fileURLToPath(new URL('../instructions.txt', import.meta.url));
+/** For the agent's own instructions: how to answer what comes from the voice app. */
+export const FOR_AGENT = fileURLToPath(new URL('../for-your-agent.md', import.meta.url));
 const PARTS = ['instructions', 'in a call', 'dictated', 'heard up to', 'not heard', 'meeting'];
 
 export function parse(text) {
@@ -51,7 +53,8 @@ const attr = (s) => String(s || '').replace(/["<>\n]/g, ' ').trim();
 
 /**
  * The text the agent gets for one message. `unheard`: [{heard, rest}] what of its answers didn't reach the user.
- * `full`: with the whole instructions, because it hasn't seen them yet or may have lost them.
+ * The mark comes first: where it is from, and the id by which the answer finds it.
+ * `full`: with the part "instructions", if the owner has one, because the agent hasn't seen it yet or may have lost it.
  */
 export function compose(ins, m, { unheard = [], full = true } = {}) {
   // Brackets in it would look like the end of the note.
@@ -65,5 +68,6 @@ export function compose(ins, m, { unheard = [], full = true } = {}) {
     .map((p) => (p.kind === 'pasted' ? `<pasted>\n${p.text}\n</pasted>` : `<context from="${attr(p.from)}">\n${p.text}\n</context>`))
     .join('\n\n');
   const files = (m.files || []).length ? 'Files that came with it:\n' + m.files.map((f) => `- ${f.path} (${attr(f.name)})`).join('\n') : '';
-  return [m.text, parts, files, notes, full && ins.instructions, fill(m.source === 'call' ? ins['in a call'] : ins.dictated, { id: m.id })].filter(Boolean).join('\n\n');
+  const mark = fill(m.source === 'call' ? ins['in a call'] : ins.dictated, { id: m.id });
+  return [mark + (m.text ? '\n' + m.text : ''), parts, files, notes, full && ins.instructions].filter(Boolean).join('\n\n');
 }

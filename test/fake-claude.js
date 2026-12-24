@@ -19,8 +19,8 @@ for await (const l of readline.createInterface({ input: process.stdin })) {
   const m = JSON.parse(l);
   const text = m.message.content;
   out({ ...m, isReplay: true });
-  if (/crash/.test(text.split('\n')[0])) process.exit(7);
-  if (/login/.test(text.split('\n')[0])) { out({ type: 'result', is_error: true, subtype: 'success', result: 'Not logged in · Please run /login' }); continue; }
+  if (/crash/.test(text.split('\n').slice(0, 2).join(' '))) process.exit(7);
+  if (/login/.test(text.split('\n').slice(0, 2).join(' '))) { out({ type: 'result', is_error: true, subtype: 'success', result: 'Not logged in · Please run /login' }); continue; }
   const answer = `Resumed is ${process.argv.includes('--resume')} here. This is the second sentence.`;
   out({ type: 'stream_event', parent_tool_use_id: 'helper', event: { type: 'content_block_start', content_block: { type: 'text' } } });
   out({ type: 'stream_event', event: { type: 'content_block_start', content_block: { type: 'text' } } });

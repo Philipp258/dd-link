@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Does an agent that knows nothing but the instructions behave? Prints what a real one does; a person judges it.
+// Does an agent that knows nothing but for-your-agent.md behave (put it into its instructions first)? Prints what a real one does; a person judges it.
 //   node tools/behaves.js --link https://…/#key [--kill "command that kills the service"]
 import { parseArgs } from 'node:util';
 import { execSync } from 'node:child_process';

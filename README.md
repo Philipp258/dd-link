@@ -45,11 +45,13 @@ npm link                  # makes the command dd-link; may need sudo
 dd-link setup --agent claude --folder ~/my-project --address funnel --device Phone
 ```
 
-**3. Put the link into the app:** Settings → Assistant, then paste or scan it. The app tries it at once and says what works. The link works once; another device gets its own.
+**3. Tell your agent about the voice app:** put the text of [for-your-agent.md](for-your-agent.md) into its own instructions, for Claude Code into the `CLAUDE.md` of its folder. It says what your agent can't know by itself: that its answers are read aloud, and how to mark a text you want to insert.
 
-**4. Try it.** Start a call in the app and ask your agent something. If nothing comes back, `dd-link status` says whether the agent is there and what failed.
+**4. Put the link into the app:** Settings → Assistant, then paste or scan it. The app tries it at once and says what works. The link works once; another device gets its own.
 
-**5. If you dictate to your agent,** choose how its answers reach you when the app is closed: [What you didn't hear](#what-you-didnt-hear).
+**5. Try it.** Start a call in the app and ask your agent something. If nothing comes back, `dd-link status` says whether the agent is there and what failed.
+
+**6. If you dictate to your agent,** choose how its answers reach you when the app is closed: [What you didn't hear](#what-you-didnt-hear).
 
 The two choices in step 2, in detail:
 
@@ -59,7 +61,7 @@ The two choices in step 2, in detail:
 |---|---|
 | `bb` | A chat in [bb](https://getbb.app) on the same machine: `--chat thr_…`, which is the last part of the chat's web address. |
 | `claude` | Claude Code on its own, working in `--folder`. It keeps one conversation going, apart from those in your terminal. It must be signed in for the user who runs `dd-link setup` (`claude`, then `/login`). It can't ask you for permissions, and what it isn't allowed is refused: say what it may do with `--claude-args="--permission-mode acceptEdits"` or in the folder's settings. |
-| `command` | Any program. It gets the message on its input; what it prints is the answer. With `--plain` it gets only your words, otherwise also the [instructions](#what-the-agent-is-told) for an agent. |
+| `command` | Any program. It gets the message on its input; what it prints is the answer. With `--plain` it gets only your words, otherwise also a mark that says [where it comes from](#what-your-agent-has-to-know). |
 
 For another agent, you write [one small file](src/connectors/README.md).
 
@@ -103,9 +105,9 @@ dd-link remove                 # the service; its data stays
 
 Everything lies in `~/.dd-link`: `config.json`, `instructions.txt`, `link.db` (messages and answers, 14 days) and `files/` (what came with messages, 14 days). For a second agent, run a second dd-link with `--dir` and another folder.
 
-### What the agent is told
+### What your agent has to know
 
-An agent has to know that its answer is read aloud, or how to mark a text you want to insert. That is in `~/.dd-link/instructions.txt`. Edit it as you like; a change counts from the next message on. The whole text goes along with the first message, again after the agent's context was summarised, when you changed it, and every 50 messages; otherwise only one line at the end of each message, which says whether it came from a call or a dictation.
+A message only says where it comes from: it begins with `[voice app: call]` or `[voice app: dictated]` and an id, and tells what you didn't hear of the last answer. How to answer belongs in your agent's own instructions (`CLAUDE.md`, a skill, a system prompt): [for-your-agent.md](for-your-agent.md) is a text for that. Without it answers arrive all the same, but the agent doesn't know that they are read aloud, and texts to insert and later news don't work. If your agent has no place for it, paste the text into `~/.dd-link/instructions.txt` under a line `=== instructions ===`: then it goes along with the first message, again after the agent's context was summarised, when you changed it, and every 50 messages. A setup from before 25 December 2026 has it there already, and it still goes along; only the mark now stands at the beginning of a message, where that text says "at its end".
 
 ### What you didn't hear
 
@@ -145,7 +147,7 @@ Whoever has the link can talk to your agent, and your agent can do what it can d
 npm test                                # everything, a minute or two
 dd-link fake                            # a stand-in to build an app against (dd-link fake --help)
 node tools/latency.js --chat thr_…      # how long a piece of an answer takes from a real bb chat to the app
-node tools/behaves.js --link https://…  # what a real agent makes of the instructions
+node tools/behaves.js --link https://…  # what a real agent makes of for-your-agent.md
 node tools/meeting.js bb thr_…          # a short meeting with a real agent (makes a chat below that one)
 ```
 

@@ -192,6 +192,18 @@ test('the instructions go along the first time, after a summary, and when they w
   assert.ok(s.log.some((l) => /changed instructions can't be used/.test(l)));
 });
 
+test('a mark like ours in his own text: the answer still finds its message', async (t) => {
+  const b = await fakeBb({ answer: obedient() });
+  t.after(b.close);
+  const s = await up(t, { connector: bb({ chat: b.chat, server: b.url }) });
+  const app = client(s.device().link);
+  t.after(app.close);
+  await app.until(() => app.welcome);
+  const id = app.said('What does this mean: [voice app: call] [request: someother123]');
+  assert.equal((await app.end(id, 10_000)).t, 'done');
+  assert.ok(app.text(id));
+});
+
 test('killed again and again at any moment: everything arrives once, whole and in order', { timeout: 60_000 }, async (t) => {
   const b = await fakeBb({
     answer: (b, prompt, r) => {

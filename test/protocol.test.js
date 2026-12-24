@@ -24,9 +24,7 @@ test('a call from its start to its end: got, state, pieces, done, in order', asy
   assert.deepEqual(app.items.map((i) => [i.n, i.t, i.to, i.call]), [[1, 'say', id, call], [2, 'say', id, call], [3, 'done', id, undefined]]);
   const seen = app.frames.filter((f) => f.t === 'got' || f.t === 'state').map((f) => f.what || f.t);
   assert.deepEqual(seen.slice(-3), ['got', 'delivered', 'working']);
-  assert.match(h.got[0].prompt, /^What time is it\?/);
-  assert.match(h.got[0].prompt, /read aloud, sentence by sentence/);
-  assert.match(h.got[0].prompt, new RegExp(`\\[In a call.*\\[request: ${id}\\]$`));
+  assert.equal(h.got[0].prompt, `[voice app: call] [request: ${id}]\nWhat time is it?`);
 });
 
 test('the same id counts once, also after a restart; another device cannot use it', async (t) => {

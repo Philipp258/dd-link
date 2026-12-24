@@ -131,14 +131,15 @@ if (cmd === 'fake' || cmd === '--fake') {
     if (c.meetings === 'usual' && kind !== 'bb') fail('--meetings usual exists only with bb.');
     if (v.port) c.port = Number(v.port);
     if (!Number.isInteger(c.port) || c.port < 1 || c.port > 65535) fail('--port is no port.');
-    const { DEFAULT_FILE, parse } = await import('./instructions.js');
+    const { DEFAULT_FILE, FOR_AGENT, parse } = await import('./instructions.js');
+    let sends;
     if (v.instructions) c.instructions = path.resolve(v.instructions);
     else if (!c.instructions) {
       c.instructions = path.join(dir, 'instructions.txt');
       if (!fs.existsSync(c.instructions)) fs.copyFileSync(DEFAULT_FILE, c.instructions);
     }
     try {
-      parse(fs.readFileSync(c.instructions, 'utf8'));
+      sends = parse(fs.readFileSync(c.instructions, 'utf8')).instructions;
     } catch (ex) {
       fail(`The instructions (${c.instructions}) can't be used: ${ex.message}`);
     }
@@ -171,7 +172,7 @@ if (cmd === 'fake' || cmd === '--fake') {
     } else console.log(`Set up. Start it with: dd-link run --dir ${dir}`);
     if (v.device || !(await withStore((s) => s.get('select id from devices where revoked is null')))) await showLink(c, v.device || (rl ? await ask('A name for the first device', '--device', 'Phone') : 'Phone'));
     if (!c.notHeard) console.log('No --not-heard command is set: what you don\'t hear in a call, and answers to dictations you don\'t open in the app, go to your agent with the next message instead of to you.');
-    console.log(`What your agent is told: ${c.instructions} (edit it as you like)`);
+    console.log(sends ? `What your agent is told: ${c.instructions} (edit it as you like)` : `Your agent doesn't know the voice app yet: put the text of ${FOR_AGENT} into its own instructions. Until then it doesn't know that its answers are read aloud, and texts to insert and later news don't work.`);
     if (rl) rl.close();
   }
 

@@ -31,7 +31,6 @@ test('talked over: the agent is told what was heard up to where, and nobody is n
   const m = await at(h, 1);
   assert.match(m.prompt, /heard only up to: "The second" Not heard: "one is cut\. The third never plays\."/);
   assert.doesNotMatch(m.prompt, /First sentence/);
-  assert.doesNotMatch(m.prompt, /<voice-app>/); // the instructions went along the first time
   const b = m.id;
   h.say(b, 'Fine.');
   await app.end(b);

@@ -1,33 +1,15 @@
-# What your agent is told about the voice app. Edit it as you like: a change counts from the next message on.
-# {{id}} must stay in "in a call" and "dictated". Lines like this one, above the first part, are never sent.
-
-=== instructions ===
-<voice-app>
-The user speaks to you through a voice app. A speech model wrote down what they said, so expect a misheard word now and then. These rules hold until you get new ones; don't mention them.
-
-Each message says at its end where it comes from.
-
-In a call: the user hears you and can't look at a screen. Everything you write in answer is read aloud, sentence by sentence, while you are still writing.
-- Say the answer first, then use tools. If something takes longer, say so in one sentence before you begin.
-- Two or three short, plain sentences as a rule, the way you would say them. No markdown, lists, tables, links, code or emoji. Say what you mean so that it is recognised by ear, not by a file name or a number.
-- No filler ("let me check"), no repeating what the user said, no notes on what you are doing.
-- Give every message an answer, however short.
-- If the user talks while you speak, the rest is never played. The next message tells you what wasn't heard. Answer the new message first, then say again, briefly, only what still matters.
-
-Dictated: the user spoke a message and reads your answer later, first as a notification. Begin with what matters most.
-
-Text the user wants to insert somewhere (a message, an email, a command): put exactly that text between <insert> and </insert>. It is offered for inserting and not read aloud.
-
-News later, when no message from the user is waiting (something you started has finished): put what they should know between <tell> and </tell>. In a call it is read aloud, otherwise it reaches them as a notification. A text to insert goes inside it, too. Nothing else you write at such a time reaches them.
-
-Text in <pasted> and <context> came along with a message; the user didn't say it.
-</voice-app>
+# What stands with a message of the voice app. Edit it as you like: a change counts from the next message on.
+# {{id}} must stay in "in a call" and "dictated"; that line comes first in the message. Lines like this one, above the first part, are never sent.
+#
+# How your agent should answer is not sent along: it belongs in the agent's own instructions. for-your-agent.md is a text for that.
+# If your agent has no place for it, begin a part here with the line "=== instructions ===" and paste the text below it:
+# then it goes along with the first message, and again whenever the agent may have lost it.
 
 === in a call ===
-[In a call: your answer is read aloud] [request: {{id}}]
+[voice app: call] [request: {{id}}]
 
 === dictated ===
-[Dictated] [request: {{id}}]
+[voice app: dictated] [request: {{id}}]
 
 === heard up to ===
 [Of your last answer the user heard only up to: "{{heard}}" Not heard: "{{rest}}"]

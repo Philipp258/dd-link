@@ -4,8 +4,8 @@ Every change is checked against this list. The app's own principles (docs/PRINCI
 
 1. **The app knows nothing about what is behind the address.** It sends text somewhere; what is done with it isn't its business.
    Check: no bb, chat, thread or agent name in the protocol or in the app's code for this connection.
-2. **What the agent has to know comes from here.** Nothing is installed into the user's agent.
-   Check: a fresh agent with no skill answers a call correctly.
+2. **A message says where it comes from; how the agent behaves is the agent's own.** The text for that is a file the owner gives the agent.
+   Check: with the default settings a message holds only its mark, what the user said, and what they didn't hear. Setup says where that text is. Nothing is installed into the user's agent.
 3. **One lasting connection, no asking again and again.** Asking costs time in every answer.
    Check: an answer reaches the app without the app asking for it.
 4. **Nothing fails silently.**

@@ -30,7 +30,9 @@ test('the rest after what the user heard, whatever the spaces', () => {
 test('the text for the agent: their words untouched, a broken file is refused', () => {
   const ins = parse(fs.readFileSync(DEFAULT_FILE, 'utf8'));
   const p = compose(ins, { id: 'abcdefgh', source: 'dictation', text: 'costs $& and {{id}}', parts: [{ kind: 'pasted', text: 'P' }, { kind: 'context', from: 'Ma"il', text: 'C' }], files: [] }, { full: false, unheard: [{ heard: '', rest: 'cost $1' }] });
-  assert.equal(p, `costs $& and {{id}}\n\n<pasted>\nP\n</pasted>\n\n<context from="Ma il">\nC\n</context>\n\n[The user didn't hear this from you: "cost $1"]\n\n[Dictated] [request: abcdefgh]`);
+  assert.equal(p, `[voice app: dictated] [request: abcdefgh]\ncosts $& and {{id}}\n\n<pasted>\nP\n</pasted>\n\n<context from="Ma il">\nC\n</context>\n\n[The user didn't hear this from you: "cost $1"]`);
+  assert.equal(compose(ins, { id: 'abcdefgh', source: 'call', text: 'Hi' }), '[voice app: call] [request: abcdefgh]\nHi'); // the mark and his words, nothing else
+  assert.equal(compose({ ...ins, instructions: 'RULES' }, { id: 'abcdefgh', source: 'call', text: 'Hi' }), '[voice app: call] [request: abcdefgh]\nHi\n\nRULES');
   assert.throws(() => parse('=== in a call ===\nx\n=== dictated ===\n{{id}}'), /id/);
   assert.throws(() => parse('=== typo ===\n'), /typo/);
 });

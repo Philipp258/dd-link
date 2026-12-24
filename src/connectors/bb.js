@@ -65,7 +65,8 @@ export default function bb({ chat, server, tokenFile = null, meetingChat = {}, t
   }
   const events = (q) => api('GET', `${thread}/events?${new URLSearchParams(q)}`);
   const textOf = (input) => (input || []).map((i) => i.text || '').join('\n');
-  const idIn = (text) => [...text.matchAll(/\[request: ([A-Za-z0-9_-]{8,64})\]/g)].at(-1)?.[1] || null;
+  // The first one: ours stands before the user's text, which may hold another.
+  const idIn = (text) => /\[request: ([A-Za-z0-9_-]{8,64})\]/.exec(text)?.[1] || null;
 
   // ---- reading
 
