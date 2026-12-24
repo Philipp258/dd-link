@@ -16,7 +16,7 @@ npm link                  # makes the command dd-link; without it, write: node s
 dd-link setup
 ```
 
-It asks which agent is behind it and how the app gets there, starts itself as a service (systemd or launchd), and shows a link and a QR code. Put the link into the app. That's all. (`npm link` may need `sudo`, depending on how Node was installed. The service itself doesn't need it.)
+It asks which agent is behind it and how the app gets there, starts itself as a service (systemd, or launchd on a Mac, which is not tried yet), and shows a link and a QR code. Put the link into the app. That's all. (`npm link` may need `sudo`, depending on how Node was installed. The service itself doesn't need it.)
 
 The same without questions:
 
@@ -95,7 +95,7 @@ Whoever has the link can talk to your agent, and your agent can do what it can d
 
 ## Known gaps
 
-- Used daily on Linux. On a Mac (macOS 26) all tests were run and a message went through once, with the service started from its launchd file by hand; launchd itself wasn't tried.
+- Used daily on Linux. On a Mac all tests were run and a message went through once, with the service started from its launchd file by hand; launchd itself wasn't tried.
 - Most used with bb. The connector for Claude Code on its own is tested against a stand-in and was tried once with the real one: a call with a text to insert, news that came later, and an interrupted answer.
 - If bb takes more than 20 seconds to accept a message and is restarted at that very moment, the agent can get it twice.
 - A dictation can reach the agent up to about 25 minutes after it was said: up to 15 in the app without a connection, and up to 10 here while the agent can't be reached. The app shows it as waiting all that time. After a usage limit it waits as long as bb does (6 hours at most by default).

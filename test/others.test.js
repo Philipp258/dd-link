@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import command from '../src/connectors/command.js';
 import claude from '../src/connectors/claude.js';
@@ -115,4 +116,18 @@ test('Caddy: a block is added once, the old file is kept, a refused change is un
   const good = fs.readFileSync(file, 'utf8');
   assert.throws(() => caddyAddress({ ...o, port: 9, host: 'bad{name' }), /undone/);
   assert.equal(fs.readFileSync(file, 'utf8'), good);
+});
+
+test('setup: a name nobody chose goes with the agent, a chosen one stays', () => {
+  const dir = path.join(tmp(), 'link');
+  const cli = fileURLToPath(new URL('../src/cli.js', import.meta.url));
+  const name = (...args) => {
+    const r = spawnSync(process.execPath, [cli, 'setup', '--dir', dir, '--no-service', '--address', 'local', '--device', 'Test', ...args], { encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    return JSON.parse(fs.readFileSync(path.join(dir, 'config.json'), 'utf8')).name;
+  };
+  assert.equal(name('--agent', 'command', '--command', 'cat'), 'Command');
+  assert.equal(name('--agent', 'bb', '--chat', 'thr_abc123'), 'bb');
+  assert.equal(name('--name', 'Ada'), 'Ada');
+  assert.equal(name('--agent', 'command', '--command', 'cat'), 'Ada');
 });
