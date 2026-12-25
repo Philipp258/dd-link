@@ -111,7 +111,7 @@ A message only says where it comes from: it begins with `[voice app: call]` or `
 
 ### Where the answers are
 
-In a call they are read aloud. Otherwise they stand in your conversation with the agent (a chat in bb; for Claude Code `dd-link status` shows the command that opens it; a program of your own keeps them wherever it does), and so does what the agent writes later, when something it started has finished. A text to insert is also offered in the app while that is open. Neither the app nor dd-link notifies you of answers.
+In a call they are read aloud. Otherwise they stand in your conversation with the agent (a chat in bb; for Claude Code `dd-link status` shows the command that opens it; a program of your own keeps them wherever it does), and so does what the agent writes later, when something it started has finished. A text to insert that answers your message is also offered in the app while that is open. Neither the app nor dd-link notifies you of answers.
 
 What wasn't played in a call stands there, too, and your agent is told what it was with your first message of the next call.
 

@@ -63,8 +63,8 @@ test('hung up: what is in missed, in neither list, or written afterwards is told
   await app.got(app.send({ t: 'call', call: next, state: 'started' }));
   const d = app.said('three', { call: next });
   const { prompt } = await at(h, 3);
-  assert.match(prompt, /heard only up to: "Heard this\." Not heard: "Not this\. Nor that\."/);
-  assert.match(prompt, /didn't hear this from you: "Too late for the call\."/);
+  assert.match(prompt, /Not heard in the call of \d+ \w+,? \d\d:\d\d, but it is in the conversation: "Not this\. Nor that\."/);
+  assert.match(prompt, /in the conversation: "Too late for the call\."/);
   assert.doesNotMatch(prompt, /Written/);
   h.say(d, 'Yes.');
   await app.end(d);
@@ -86,7 +86,7 @@ test('news: read aloud in a call, and only in the conversation without one', asy
   await app.got(app.send({ t: 'call', call: next, state: 'started' }));
   app.said('hello', { call: next });
   const { prompt } = await at(h, 0);
-  assert.match(prompt, /didn't hear this from you: "In the call\. Two sentences\."/); // one note, not one per sentence
+  assert.match(prompt, /in the conversation: "In the call\. Two sentences\."/); // one note, not one per sentence
   assert.doesNotMatch(prompt, /Before/);
   assert.deepEqual(out.read(), []);
   assert.ok(s.log.some((l) => /it stands in the conversation/.test(l)));
@@ -139,7 +139,7 @@ test('the phone is gone in a call and never comes back to it: the agent is told 
   await back.got(back.send({ t: 'call', call: next, state: 'started' })); // the end of the one before never came
   back.said('three', { call: next });
   const { prompt } = await at(h, 2);
-  assert.match(prompt, /didn't hear this from you: "Nobody there\."/);
+  assert.match(prompt, /in the conversation: "Nobody there\."/);
   assert.doesNotMatch(prompt, /Short gap/);
   assert.deepEqual(out.read(), []);
 });
@@ -155,7 +155,7 @@ test('a message of a call that is over does not open it again', async (t) => {
   const next = newId();
   await app.got(app.send({ t: 'call', call: next, state: 'started' }));
   app.said('hello', { call: next });
-  assert.match((await at(h, 1)).prompt, /didn't hear this from you: "For no running call\."/);
+  assert.match((await at(h, 1)).prompt, /in the conversation: "For no running call\."/);
 });
 
 test('two devices: a text for both reaches both, heard on one is heard', async (t) => {
@@ -249,4 +249,27 @@ test('the time of a pause as it is said', () => {
   assert.match(at(24, 0), /goes on at twelve am and/);
   assert.match(at(27, 30), /goes on at 3:30 am and/);
   assert.match(spokenPause({ kind: 'limit', who: null, until: null }), /^Your usage limit is reached\. Your assistant goes on soon/);
+});
+
+test('missed on one device, the next call is on another: the agent is told there, once', async (t) => {
+  const { h, s, app, call, start } = await scene(t);
+  const mac = client(s.device('mac').link);
+  t.after(mac.close);
+  await mac.until(() => mac.welcome);
+  await start();
+  const a = app.said('one', { call });
+  await at(h, 0);
+  h.say(a, 'Missed on the phone.');
+  await app.end(a);
+  const other = newId();
+  await mac.got(mac.send({ t: 'call', call: other, state: 'started' }));
+  mac.said('while the phone is still in its call', { call: other });
+  assert.doesNotMatch((await at(h, 1)).prompt, /Missed/);
+  await app.got(app.send({ t: 'call', call, state: 'ended', missed: [] }));
+  mac.said('and now', { call: other });
+  assert.match((await at(h, 2)).prompt, /in the conversation: "Missed on the phone\."/);
+  const next = newId();
+  await app.got(app.send({ t: 'call', call: next, state: 'started' }));
+  app.said('back on the phone', { call: next });
+  assert.doesNotMatch((await at(h, 3)).prompt, /Missed/);
 });

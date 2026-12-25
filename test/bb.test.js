@@ -341,7 +341,7 @@ test('a limit in a call the user then ends: the answer that comes later is told 
   await app.got(app.send({ t: 'call', call: 'c2', state: 'started' }));
   app.said('and?', { call: 'c2' });
   await until(() => b.got.length === 2);
-  assert.match(b.got[1], /didn't hear this from you: "Here is the late answer\."/);
+  assert.match(b.got[1], /in the conversation: "Here is the late answer\."/);
   assert.equal(out.read().length, 0);
 });
 

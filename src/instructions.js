@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 export const DEFAULT_FILE = fileURLToPath(new URL('../instructions.txt', import.meta.url));
 /** For the agent's own instructions: how to answer what comes from the voice app. */
 export const FOR_AGENT = fileURLToPath(new URL('../for-your-agent.md', import.meta.url));
-const PARTS = ['instructions', 'in a call', 'dictated', 'heard up to', 'not heard', 'meeting'];
+const PARTS = ['instructions', 'in a call', 'dictated', 'heard up to', 'not heard', 'from an earlier call', 'meeting'];
 
 export function parse(text) {
   const parts = {};
@@ -52,7 +52,7 @@ export const fill = (t, values) => t.replace(/\{\{(\w+)\}\}/g, (all, k) => (k in
 const attr = (s) => String(s || '').replace(/["<>\n]/g, ' ').trim();
 
 /**
- * The text the agent gets for one message. `unheard`: [{heard, rest}] what of its answers didn't reach the user.
+ * The text the agent gets for one message. `unheard`: [{heard, rest, at}] what of its answers didn't reach the user.
  * The mark comes first: where it is from, and the id by which the answer finds it.
  * `full`: with the part "instructions", if the owner has one, because the agent hasn't seen it yet or may have lost it.
  */
@@ -60,8 +60,8 @@ export function compose(ins, m, { unheard = [], full = true } = {}) {
   // Brackets in it would look like the end of the note.
   const round = (t) => String(t).replaceAll('[', '(').replaceAll(']', ')');
   const notes = unheard
-    .map((u) => ({ heard: round(u.heard), rest: round(u.rest) }))
-    .map((u) => (u.heard ? fill(ins['heard up to'] || '', u) : fill(ins['not heard'] || '', u)))
+    .map((u) => ({ heard: round(u.heard), rest: round(u.rest), when: u.at && new Date(u.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) }))
+    .map((u) => (u.when && ins['from an earlier call'] ? fill(ins['from an earlier call'], u) : u.heard ? fill(ins['heard up to'] || '', u) : fill(ins['not heard'] || '', u)))
     .filter(Boolean)
     .join('\n');
   const parts = (m.parts || [])

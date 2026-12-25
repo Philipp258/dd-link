@@ -157,12 +157,15 @@ export function createCore({ store, instructions, commands = {}, link = null, fi
       setFate(i, 'owed');
     }
   }
-  /** Unheard items in the order the user would have heard them, one entry per answer: {heard, rest}. */
-  function unheard(items) {
+  /** Unheard items in the order the user would have heard them, one entry per answer: {heard, rest, at}. `at` only if it was in another call than `now`. */
+  function unheard(items, now) {
     const groups = new Map();
+    const seen = new Set(); // a text for two devices is one text
     for (const i of items) {
-      const k = i.msg || 'news';
-      if (!groups.has(k)) groups.set(k, { heard: '', rest: '' });
+      if (i.grp && seen.has(i.grp)) continue;
+      seen.add(i.grp);
+      const k = i.msg || 'news ' + i.call;
+      if (!groups.has(k)) groups.set(k, { heard: '', rest: '', at: i.call === now ? null : i.at });
       const g = groups.get(k);
       const { text } = JSON.parse(i.frame);
       if (i.t === 'insert') continue;
@@ -368,10 +371,13 @@ export function createCore({ store, instructions, commands = {}, link = null, fi
     const was = store.getKv('instructed');
     const full = connector.forgets || !was || was.hash !== ins.hash || was.count >= L.repeatEvery;
     // A dictation comes from someone who can look at the conversation; a call has to say what was missed in the last one.
-    const items = m.call ? store.all("select * from items where device=? and fate='owed' order by n", m.device) : [];
+    // Whichever device that was on; what is owed of a call still on elsewhere belongs to that one.
+    const items = m.call
+      ? store.all("select i.* from items i left join calls c on c.device=i.device and c.id=i.call where i.fate='owed' and (i.device=? or c.state='ended') order by i.at, i.device, i.n", m.device)
+      : [];
     const files = JSON.parse(m.files).map((x) => ({ ...x, path: path.join(filesDir, x.file) }));
     const message = { id: m.id, device: m.device, source: m.source, call: m.call, text: m.text, at: m.at, parts: JSON.parse(m.parts), files };
-    message.prompt = compose(ins, message, { unheard: unheard(items).filter((g) => g.rest), full });
+    message.prompt = compose(ins, message, { unheard: unheard(items, m.call).filter((g) => g.rest), full });
     return { message, items, sent: () => store.setKv('instructed', { hash: ins.hash, count: full ? 1 : was.count + 1 }) };
   }
 

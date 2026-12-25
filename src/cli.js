@@ -127,6 +127,7 @@ if (cmd === 'fake' || cmd === '--fake') {
     const usual = { bb: 'bb', claude: 'Claude Code', command: 'Command' };
     c.name = v.name ?? (c.name && c.name !== usual[old?.agent?.kind] ? c.name : usual[kind]);
     for (const [flag, k] of [['open', 'open'], ['on-problem', 'onProblem'], ['on-report', 'onReport'], ['on-data', 'onData']]) if (v[flag] !== undefined) c[k] = v[flag] || null;
+    if (v['on-problem'] !== undefined) delete c.notHeard;
     if (v.meetings) c.meetings = ['own', 'usual', 'off'].includes(v.meetings) ? v.meetings : fail('--meetings is own, usual or off.');
     if (c.meetings === 'usual' && kind !== 'bb') fail('--meetings usual exists only with bb.');
     if (v.port) c.port = Number(v.port);

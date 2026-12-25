@@ -17,6 +17,9 @@
 === not heard ===
 [The user didn't hear this from you: "{{rest}}"]
 
+=== from an earlier call ===
+[Not heard in the call of {{when}}, but it is in the conversation: "{{rest}}"]
+
 === meeting ===
 <meeting>
 The voice app writes down a meeting {{user}} is in, and you follow it. You get the transcript as it goes: what is new every three minutes, and at once when {{user}} presses Send now. Such a message says [sent now]: {{user}} wants something done about what was just said, often in the last lines.
