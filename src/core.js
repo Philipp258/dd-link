@@ -1,5 +1,5 @@
-// What becomes of each message: kept, handed to the agent once, answered piece by piece, and passed on if the user didn't
-// hear it. Knows neither sockets (server.js) nor what the agent is (connectors/).
+// What becomes of each message: kept, handed to the agent once, and answered piece by piece. The answer stands in the
+// conversation with the agent; what was to be heard in a call and wasn't, the agent is told with the next call.
 import crypto from 'node:crypto';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
@@ -9,8 +9,7 @@ import { createMeetings } from './meetings.js';
 
 export const LIMITS = {
   reachMs: 10 * 60_000, // not at the agent by then: given back as failed
-  goneMs: 3 * 60_000, // in a call without a connection: what the user doesn't hear is passed on
-  takeMs: 3_000, // so long the user has to take an answer to a dictation in the app before it counts as not heard
+  goneMs: 3 * 60_000, // a call without a connection for so long: nothing about a pause is said into it any more
   keepMs: 14 * 24 * 3600_000,
   deliverMs: 60_000,
   retry: [1000, 2000, 5000, 10_000],
@@ -40,7 +39,7 @@ export function spokenPause({ kind, who, until }, now = Date.now()) {
 const mark = (n) => Array(n).fill('?').join(',');
 
 /**
- * instructions: () => parts. commands: {notHeard, onReport, onData}, shell commands. filesDir: where uploads are.
+ * instructions: () => parts. commands: {onProblem, onReport, onData}, shell commands. filesDir: where uploads are.
  * meetings: own | usual | off (meetings.js).
  * send(device, frame) puts a frame on that device's connection, if there is one; online(device) says whether there is.
  */
@@ -118,7 +117,7 @@ export function createCore({ store, instructions, commands = {}, link = null, fi
     const round = (t) => String(t).replace(/\s+/g, ' ').trim().slice(0, 60);
     const text = `${round(shown)} is connected to your assistant now${round(shown) === round(name) ? '' : ` (with the link for "${round(name)}")`}.`;
     const there = tx(() => notice('device', `device-${device}-${now()}`, { kind: 'device', id: `device-${device}`, text, inserts: [], link }));
-    log('app', `device ${device} is here for the first time${there ? '' : '; no notHeard command is set that would say so'}`);
+    log('app', `device ${device} is here for the first time${there ? '' : '; no onProblem command is set that would say so'}`);
   }
   const callsOpen = () => store.all("select c.device, c.id, c.state from calls c join devices d on d.id=c.device where c.state!='ended' and d.revoked is null");
   const gone = new Map(); // device -> timer
@@ -133,15 +132,15 @@ export function createCore({ store, instructions, commands = {}, link = null, fi
       gone.delete(device);
       for (const c of calls()) {
         setCall(device, c.id, 'gone');
-        log('call', `${c.id}: no connection for ${Math.round(L.goneMs / 1000)} s, unheard answers are passed on`);
-        settleCall(device, c.id);
+        log('call', `${c.id}: no connection for ${Math.round(L.goneMs / 1000)} s`);
       }
     })));
   }
 
   // ---- what the user heard
 
-  // fate of an item with text: open (may still be played), heard, owed (the agent has to be told), told, passed (to notHeard).
+  // fate of an item with text: open (may still be played), heard, owed (not heard in a call: the agent is told with the next
+  // message in one), told, left (an answer to a dictation: it stands in the conversation).
   // The same text can be in the mailboxes of two devices (grp): heard on one is heard.
   const setFate = (item, fate) => (item.grp ? store.run('update items set fate=? where grp=?', fate, item.grp) : store.run('update items set fate=? where device=? and n=?', fate, item.device, item.n));
   function heard(device, ns) {
@@ -158,21 +157,18 @@ export function createCore({ store, instructions, commands = {}, link = null, fi
       setFate(i, 'owed');
     }
   }
-  /** Unheard items in the order the user would have heard them, one entry per answer: {ids, heard, rest}. */
+  /** Unheard items in the order the user would have heard them, one entry per answer: {heard, rest}. */
   function unheard(items) {
     const groups = new Map();
     for (const i of items) {
-      const k = i.msg || 'news-' + i.grp;
-      if (!groups.has(k)) groups.set(k, { key: k, items: [], heard: '', rest: '', inserts: [] });
+      const k = i.msg || 'news';
+      if (!groups.has(k)) groups.set(k, { heard: '', rest: '' });
       const g = groups.get(k);
-      g.items.push(i);
       const { text } = JSON.parse(i.frame);
-      if (i.t === 'insert') g.inserts.push({ title: i.title, text });
-      else {
-        const rest = restAfter(text, i.upto);
-        if (i.upto && rest !== text) g.heard = i.upto.trim();
-        g.rest += rest === text ? i.raw : rest + (/\s+$/.exec(i.raw) || [''])[0];
-      }
+      if (i.t === 'insert') continue;
+      const rest = restAfter(text, i.upto);
+      if (i.upto && rest !== text) g.heard = i.upto.trim();
+      g.rest += rest === text ? i.raw : rest + (/\s+$/.exec(i.raw) || [''])[0];
     }
     for (const g of groups.values()) g.rest = g.rest.trim();
     return [...groups.values()];
@@ -181,39 +177,32 @@ export function createCore({ store, instructions, commands = {}, link = null, fi
   // ---- what the user didn't hear, and what else goes to a command of the owner
 
   function notice(kind, id, body) {
-    const command = { answer: 'notHeard', news: 'notHeard', failed: 'notHeard', device: 'notHeard', report: 'onReport', data: 'onData' }[kind];
+    const command = { failed: 'onProblem', device: 'onProblem', report: 'onReport', data: 'onData' }[kind];
     if (!commands[command]) return false;
     store.run("insert into notices (id,kind,body,at,next,state) values (?,?,?,?,?,'open')", id, kind, JSON.stringify(body), now(), now());
     queueMicrotask(runNotices);
     return true;
   }
-  /** Passes on what is left of these items. Without a command for it the agent is told with the next message. */
-  function pass(items) {
-    for (const g of unheard(items)) {
-      const kind = g.key.startsWith('news-') ? 'news' : 'answer';
-      const there = (g.rest || g.inserts.length) && notice(kind, g.key, { kind, id: g.key, text: g.rest, inserts: g.inserts, link });
-      const fate = there ? 'passed' : 'owed';
-      for (const i of g.items) setFate(i, !g.rest && !g.inserts.length ? 'heard' : fate);
-      log('unheard', `${g.key}: ${there ? 'passed on' : commands.notHeard ? 'nothing left' : 'no notHeard command is set, the agent is told with the next message'}`);
-    }
+  /** A call is over: what wasn't heard in it, the agent is told with the next one. */
+  function settleCall(device, call) {
+    const items = store.all(`select i.* from items i left join messages m on m.id=i.msg where i.device=? and i.call=? and i.fate='open' and (m.id is null or m.state not in ${OPEN}) order by i.n`, device, call);
+    owe(items);
   }
-  const settleCall = (device, call) => {
-    const items = store.all(`select i.* from items i left join messages m on m.id=i.msg where i.device=? and i.call=? and i.fate in ('open','owed') and (m.id is null or m.state not in ${OPEN}) order by i.n`, device, call);
-    pass(items);
-  };
-  /** A finished message: what the user can't hear any more is passed on. */
-  function settleMessage(m, waited = false) {
-    if (m.call && callState(m.device, m.call) === 'on') return;
+  function owe(items) {
+    for (const i of items) setFate(i, 'owed');
+    if (items.length) log('unheard', `${[...new Set(items.map((i) => i.msg || 'news'))].join(', ')}: the agent is told in the next call`);
+  }
+  /** A finished message whose answer nobody waits to hear: it stands in the conversation. */
+  function settleMessage(m) {
+    if (m.call && ['on', 'gone'].includes(callState(m.device, m.call))) return;
     const items = store.all("select * from items where msg=? and fate='open' order by n", m.id);
-    if (!items.length) return;
-    // With the app open the user may take it there.
-    if (!waited && online(m.device)) return void after(L.takeMs, () => tx(() => settleMessage(m, true)));
-    pass(items);
+    if (m.call) owe(items);
+    else for (const i of items) setFate(i, 'left');
   }
 
   let running = false;
   const retries = new Map();
-  /** One after the other, so notifications come in their order. One that fails is tried again, visibly, for a day. */
+  /** One after the other, in their order. One that fails is tried again, visibly, for a day. */
   async function runNotices() {
     if (running || stopping) return;
     running = true;
@@ -221,7 +210,7 @@ export function createCore({ store, instructions, commands = {}, link = null, fi
       for (;;) {
         const x = store.get("select * from notices where state='open' and next<=? order by seq limit 1", now());
         if (!x || stopping) break;
-        const command = commands[{ report: 'onReport', data: 'onData' }[x.kind] || 'notHeard'];
+        const command = commands[{ report: 'onReport', data: 'onData' }[x.kind] || 'onProblem'];
         const why = command ? await runCommand(command, x) : 'no command is set for it any more';
         if (stopping) return;
         if (!why) {
@@ -378,7 +367,8 @@ export function createCore({ store, instructions, commands = {}, link = null, fi
     const ins = instructions();
     const was = store.getKv('instructed');
     const full = connector.forgets || !was || was.hash !== ins.hash || was.count >= L.repeatEvery;
-    const items = store.all("select * from items where device=? and fate='owed' order by n", m.device);
+    // A dictation comes from someone who can look at the conversation; a call has to say what was missed in the last one.
+    const items = m.call ? store.all("select * from items where device=? and fate='owed' order by n", m.device) : [];
     const files = JSON.parse(m.files).map((x) => ({ ...x, path: path.join(filesDir, x.file) }));
     const message = { id: m.id, device: m.device, source: m.source, call: m.call, text: m.text, at: m.at, parts: JSON.parse(m.parts), files };
     message.prompt = compose(ins, message, { unheard: unheard(items).filter((g) => g.rest), full });
@@ -553,11 +543,7 @@ export function createCore({ store, instructions, commands = {}, link = null, fi
         }
         const calls = callsOpen();
         for (const c of calls) put(c.device, piece.t, { call: c.id, ...item });
-        // Gone from its call for long: passed on now, and there for the user when the user is back in it.
-        if (calls.length && !calls.some((c) => c.state === 'on')) pass(store.all('select * from items where grp=? limit 1', grp));
-        if (calls.length) return;
-        const there = notice('news', 'news-' + grp, { kind: 'news', id: 'news-' + grp, text: piece.t === 'say' ? piece.text : '', inserts: piece.t === 'insert' ? [{ title: piece.title, text: piece.text }] : [], link });
-        log(there ? 'news' : 'error', there ? `news-${grp}: passed on` : 'news from the agent while no call was on, and no notHeard command is set: it reached nobody');
+        if (!calls.length) log('news', 'no call is on: it stands in the conversation');
       }),
     /** The answer to these is complete, or (`why`) none will come. */
     finish: (ids, end) => tx(() => finish(ids, end)),

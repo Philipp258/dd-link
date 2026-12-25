@@ -15,7 +15,7 @@ const HELP = `dd-link: the service between the voice app Dictate & Delegate and 
         command: --command "…"  [--plain]   (gets the message on its input, prints the answer; --plain: your words only)
       --address caddy|funnel|local|https://…    how the app gets here (see README); [--host-name …] for caddy
       --name "…"           what the app shows     --open https://…   page where the conversation can be read
-      --not-heard "…"      command that gets what you haven't heard (JSON on its input)
+      --on-problem "…"     command that is told when a message got no answer or a new device connected (JSON on its input)
       --on-report "…"      command that gets failure reports of the app      --on-data "…"   its technical data
       --meetings own|usual|off   a meeting the app writes down: a conversation of its own each (default), the usual one (bb only), or not offered
       --instructions <file>   your own text for the agent (default: a copy you can edit in the folder below)
@@ -54,7 +54,7 @@ if (cmd === 'fake' || cmd === '--fake') {
       allowPositionals: true,
       options: {
         dir: text, agent: text, chat: text, 'bb-server': text, 'bb-token-file': text, folder: text, model: text, 'claude-args': text, command: text, plain: yes, address: text, 'host-name': text,
-        name: text, open: text, 'not-heard': text, 'on-report': text, 'on-data': text, meetings: text, instructions: text, device: text, port: text, 'no-service': yes, follow: { type: 'boolean', short: 'f' }, lines: { type: 'string', short: 'n', default: '100' },
+        name: text, open: text, 'on-problem': text, 'on-report': text, 'on-data': text, meetings: text, instructions: text, device: text, port: text, 'no-service': yes, follow: { type: 'boolean', short: 'f' }, lines: { type: 'string', short: 'n', default: '100' },
       },
     }));
   } catch (ex) {
@@ -126,7 +126,7 @@ if (cmd === 'fake' || cmd === '--fake') {
     // A name nobody chose goes with the agent: after a change of agent the app must not show the old one's.
     const usual = { bb: 'bb', claude: 'Claude Code', command: 'Command' };
     c.name = v.name ?? (c.name && c.name !== usual[old?.agent?.kind] ? c.name : usual[kind]);
-    for (const [flag, k] of [['open', 'open'], ['not-heard', 'notHeard'], ['on-report', 'onReport'], ['on-data', 'onData']]) if (v[flag] !== undefined) c[k] = v[flag] || null;
+    for (const [flag, k] of [['open', 'open'], ['on-problem', 'onProblem'], ['on-report', 'onReport'], ['on-data', 'onData']]) if (v[flag] !== undefined) c[k] = v[flag] || null;
     if (v.meetings) c.meetings = ['own', 'usual', 'off'].includes(v.meetings) ? v.meetings : fail('--meetings is own, usual or off.');
     if (c.meetings === 'usual' && kind !== 'bb') fail('--meetings usual exists only with bb.');
     if (v.port) c.port = Number(v.port);
@@ -171,7 +171,7 @@ if (cmd === 'fake' || cmd === '--fake') {
       console.log(ok === true ? `The service runs and is reachable at ${c.address}.` : `The service is installed, but it can't be reached at ${c.address} yet: ${ok}\nA new address can take a minute to get its certificate. Look again with: dd-link status`);
     } else console.log(`Set up. Start it with: dd-link run --dir ${dir}`);
     if (v.device || !(await withStore((s) => s.get('select id from devices where revoked is null')))) await showLink(c, v.device || (rl ? await ask('A name for the first device', '--device', 'Phone') : 'Phone'));
-    if (!c.notHeard) console.log('No --not-heard command is set: what you don\'t hear in a call, and answers to dictations you don\'t open in the app, go to your agent with the next message instead of to you.');
+    if (!c.onProblem && !c.notHeard) console.log('No --on-problem command is set: that a message got no answer is shown in the app and by `dd-link status` only.');
     console.log(sends ? `What your agent is told: ${c.instructions} (edit it as you like)` : `Your agent doesn't know the voice app yet: put the text of ${FOR_AGENT} into its own instructions. Until then it doesn't know that its answers are read aloud, and texts to insert and later news don't work.`);
     if (rl) rl.close();
   }
@@ -199,7 +199,8 @@ if (cmd === 'fake' || cmd === '--fake') {
     const log = (kind, t) => console.log(`${new Date().toISOString()} ${kind === 'error' ? 'ERROR' : kind}: ${t}`);
     let link;
     try {
-      link = await startLink({ dir, port: c.port, connector: make(c.agent), name: c.name, open: c.open || null, commands: { notHeard: c.notHeard, onReport: c.onReport, onData: c.onData }, instructions: c.instructions, meetings: c.meetings, log });
+      // notHeard: what onProblem was called in settings from before 25 December 2026.
+      link = await startLink({ dir, port: c.port, connector: make(c.agent), name: c.name, open: c.open || null, commands: { onProblem: c.onProblem || c.notHeard, onReport: c.onReport, onData: c.onData }, instructions: c.instructions, meetings: c.meetings, log });
     } catch (ex) {
       log('error', `could not start: ${ex.code === 'EADDRINUSE' ? `port ${c.port} is in use, maybe by another one of these` : ex.message}`);
       process.exit(1);
@@ -244,6 +245,8 @@ if (cmd === 'fake' || cmd === '--fake') {
     await withStore((s) => {
       const h = s.getKv('health');
       console.log(`Agent:    ${c.agent.kind}${c.agent.chat ? ' ' + c.agent.chat : ''}  ${!h ? 'not tried yet' : h.ok ? `reachable since ${when(h.since)}` : `NOT reachable since ${when(h.since)}: ${h.why}`}`);
+      const { session } = (c.agent.kind === 'claude' && s.getKv('agent.claude')) || {};
+      if (session) console.log(`          read it: cd ${c.agent.folder} && claude --resume ${session}`);
       if (h && !h.ok) bad = true;
       const open = s.all("select id, state, why, received from messages where state not in ('done','failed') order by seq");
       console.log(`Open:     ${open.length ? '' : 'nothing'}`);

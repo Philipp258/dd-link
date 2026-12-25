@@ -224,7 +224,7 @@ test('a flood of strangers: someone with a key is still served', async (t) => {
 test('a link is an invitation: exchanged for a lasting key, dead once that was used, or after its time', async (t) => {
   const { invite } = await import('../src/keys.js');
   const out = sink();
-  const s = await up(t, { commands: { notHeard: out.command } });
+  const s = await up(t, { commands: { onProblem: out.command } });
   const make = (name, ms) => `http://127.0.0.1:${s.port}/#${invite(s.store, name, ms).key}`;
   const link = make('Phone');
   // The answer with the key can get lost: the link still works, and the first key used counts.

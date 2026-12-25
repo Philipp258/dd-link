@@ -62,7 +62,7 @@ test('steered in: each text belongs to the newest message it could know; both en
 
 test('turns nobody asked for: only <tell> gets out, and helpers never', async (t) => {
   const out = sink();
-  const { b, app } = await scene(t, { commands: { notHeard: out.command } });
+  const { b, app } = await scene(t, { commands: { onProblem: out.command } });
   await app.got(app.send({ t: 'call', call: 'c1', state: 'started' }));
   const turn = b.start();
   b.push('item/completed', { item: { type: 'agentMessage', id: 'h', text: 'A helper.', parentToolCallId: 'x' } }, turn);
@@ -324,9 +324,9 @@ test('a limit, and bb goes on by itself: waiting with the time, then the answer 
   assert.equal(app.items.filter((i) => i.t === 'done').length, 2);
 });
 
-test('a limit in a call the user then ends: the answer that comes later reaches notHeard, once', async (t) => {
+test('a limit in a call the user then ends: the answer that comes later is told to the agent in the next call', async (t) => {
   const out = sink();
-  const { b, app, id, turn } = await atLimit(t, { call: 'c1', commands: { notHeard: out.command }, limits: { takeMs: 50 } });
+  const { b, app, id, turn } = await atLimit(t, { call: 'c1', commands: { onProblem: out.command }, });
   b.limit(turn);
   b.book(Date.now() + 60_000);
   await paused(app, id, /goes on by itself/);
@@ -338,9 +338,11 @@ test('a limit in a call the user then ends: the answer that comes later reaches 
   b.write(on, 'Here is the late answer.');
   b.end(on);
   await app.end(id);
-  await until(() => out.read().length);
-  await wait(300);
-  assert.deepEqual(out.read().map((x) => [x.kind, x.text]), [['answer', 'Here is the late answer.']]);
+  await app.got(app.send({ t: 'call', call: 'c2', state: 'started' }));
+  app.said('and?', { call: 'c2' });
+  await until(() => b.got.length === 2);
+  assert.match(b.got[1], /didn't hear this from you: "Here is the late answer\."/);
+  assert.equal(out.read().length, 0);
 });
 
 test('another message reaches the chat before bb goes on: that turn takes over what waited', async (t) => {

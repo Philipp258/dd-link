@@ -86,9 +86,9 @@ Which conversation a meeting goes to is the service's to decide (its owner's set
 
 Which `say` plays is the app's decision (its principles 1 to 4): only while the user is quiet, only for the user's newest message or with `to` null, never later. The service sends them all and learns from `heard` and `missed` what became of them.
 
-What the user hasn't heard when a call is over, and news while no call is on, is the service's to pass on: it hands it to whatever its owner set up for that (`notHeard` in its settings). The app shows no notifications.
+An answer to a dictation, and news while no call is on, stand in the conversation with the agent; neither the app nor the service notifies the user of them. What the user hasn't heard when a call is over stands there, too, and the service tells the agent with the first message of the next call.
 
-If the app is gone in the middle of a call for some minutes, the service passes the unheard answers on and still sends them when the app is back in that call: someone driving can hear them, but not read a notification. It passes each item on once at most, whatever is reported about it later.
+If the app is gone in the middle of a call, everything waits for it and is sent when the app is back in that call.
 
 ## Staying connected
 

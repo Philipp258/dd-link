@@ -51,7 +51,7 @@ dd-link setup --agent claude --folder ~/my-project --address funnel --device Pho
 
 **5. Try it.** Start a call in the app and ask your agent something. If nothing comes back, `dd-link status` says whether the agent is there and what failed.
 
-**6. If you dictate to your agent,** choose how its answers reach you when the app is closed: [What you didn't hear](#what-you-didnt-hear).
+**6. If you dictate to your agent,** you read its answers where your conversation with it is: [Where the answers are](#where-the-answers-are).
 
 The two choices in step 2, in detail:
 
@@ -107,21 +107,21 @@ Everything lies in `~/.dd-link`: `config.json`, `instructions.txt`, `link.db` (m
 
 ### What your agent has to know
 
-A message only says where it comes from: it begins with `[voice app: call]` or `[voice app: dictated]` and an id, and tells what you didn't hear of the last answer. How to answer belongs in your agent's own instructions (`CLAUDE.md`, a skill, a system prompt): [for-your-agent.md](for-your-agent.md) is a text for that. Without it answers arrive all the same, but the agent doesn't know that they are read aloud, and texts to insert and later news don't work. If your agent has no place for it, paste the text into `~/.dd-link/instructions.txt` under a line `=== instructions ===`: then it goes along with the first message, again after the agent's context was summarised, when you changed it, and every 50 messages. A setup from before 25 December 2026 has it there already, and it still goes along; only the mark now stands at the beginning of a message, where that text says "at its end".
+A message only says where it comes from: it begins with `[voice app: call]` or `[voice app: dictated]` and an id, and in a call tells what you didn't hear of the last answers. How to answer belongs in your agent's own instructions (`CLAUDE.md`, a skill, a system prompt): [for-your-agent.md](for-your-agent.md) is a text for that. Without it answers arrive all the same, but the agent doesn't know that they are read aloud, and texts to insert and later news don't work. If your agent has no place for it, paste the text into `~/.dd-link/instructions.txt` under a line `=== instructions ===`: then it goes along with the first message, again after the agent's context was summarised, when you changed it, and every 50 messages. A setup from before 25 December 2026 has it there already, and it still goes along; only the mark now stands at the beginning of a message, where that text says "at its end".
 
-### What you didn't hear
+### Where the answers are
 
-The app itself shows no notifications of answers. When a call is over and something of an answer wasn't played, when an answer is ready while no call is on, or when the agent has news later (something it started has finished), the service runs the command you set with `--not-heard`. It gets one JSON line on its input:
+In a call they are read aloud. Otherwise they stand in your conversation with the agent (a chat in bb; for Claude Code `dd-link status` shows the command that opens it; a program of your own keeps them wherever it does), and so does what the agent writes later, when something it started has finished. A text to insert is also offered in the app while that is open. Neither the app nor dd-link notifies you of answers.
+
+What wasn't played in a call stands there, too, and your agent is told what it was with your first message of the next call.
+
+If something goes wrong, you can be told: `--on-problem` sets a command that runs when a message got no answer while the app isn't connected, and when a device connected for the first time. It gets one JSON line on its input:
 
 ```json
-{"kind": "answer", "id": "…", "text": "…", "inserts": [{"title": null, "text": "…"}], "link": "https://…"}
+{"kind": "failed", "id": "…", "text": "why", "said": "what you said", "again": true, "inserts": [], "link": "https://…"}
 ```
 
-`kind` is `answer`, `news`, `failed` or `device` (a device connected for the first time). `link` is the web page where the conversation can be read, if you gave one with `--open`. The environment has `DD_KIND`, `DD_ID` and `DD_LINK`. A command that ends with an error is tried again for a day; `id` is the same then. Without a command the agent is told with your next message what you didn't hear, and **an answer to a dictation reaches you only if the app is open when it comes**. So set one if you dictate to your agent. For example, a notification on your phone through [ntfy](https://ntfy.sh) (choose a topic nobody can guess: whoever knows it can read along, and so can the server):
-
-```sh
-dd-link setup --not-heard "jq -r '.text' | curl -fsS -H 'Title: Your agent' --data-binary @- https://ntfy.sh/your-secret-topic"
-```
+`kind` is `failed` or `device`. `link` is the web page where the conversation can be read, if you gave one with `--open`. The environment has `DD_KIND`, `DD_ID` and `DD_LINK`. A command that ends with an error is tried again for a day; `id` is the same then. Without one, a message without an answer shows in the app and in `dd-link status`. In a setup from before 25 December 2026 the command is called `notHeard`; it goes on working, for these two kinds only.
 
 The app can also report its own failures, and send technical data about its speed (never text or audio). `--on-report` and `--on-data` set a command for each, in the same way. Without one, reports only go into the log and the technical data isn't sent.
 
@@ -131,7 +131,7 @@ The app can write down a whole meeting and have your agent follow it: what was s
 
 ## Security
 
-Whoever has the link can talk to your agent, and your agent can do what it can do. The link works once, within 24 hours: the app gets its own key in exchange (192 random bits), which is shown nowhere and of which only the hash is stored. So a link that stays behind in a chat or on a screen opens nothing later. The first time a device connects, `--not-heard` gets `{"kind": "device", "text": "… is connected to your assistant now."}`; if that wasn't you, `dd-link device revoke`. Connections with a used-up, expired, unknown or revoked key are in the log and in `dd-link status`. Without a key every request gets the same empty `401`. The key is in no address line and in no log.
+Whoever has the link can talk to your agent, and your agent can do what it can do. The link works once, within 24 hours: the app gets its own key in exchange (192 random bits), which is shown nowhere and of which only the hash is stored. So a link that stays behind in a chat or on a screen opens nothing later. The first time a device connects, `--on-problem` gets `{"kind": "device", "text": "… is connected to your assistant now."}`; if that wasn't you, `dd-link device revoke`. Connections with a used-up, expired, unknown or revoked key are in the log and in `dd-link status`. Without a key every request gets the same empty `401`. The key is in no address line and in no log.
 
 ## Known gaps
 

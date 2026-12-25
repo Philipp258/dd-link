@@ -6,7 +6,7 @@ import { up, hand, client, newId, wait, until, sink } from './help.js';
 async function scene(t, options = {}) {
   const h = hand();
   const out = sink();
-  const s = await up(t, { connector: h, commands: { notHeard: out.command }, limits: { takeMs: 700, goneMs: 1200, ...options.limits }, ...options.more });
+  const s = await up(t, { connector: h, commands: { onProblem: out.command }, limits: { goneMs: 1200, ...options.limits }, ...options.more });
   const d = s.device();
   const app = client(d.link);
   t.after(app.close);
@@ -40,7 +40,7 @@ test('talked over: the agent is told what was heard up to where, and nobody is n
   assert.deepEqual(out.read(), []);
 });
 
-test('hung up: what is in missed, in neither list, or written afterwards is passed on once, with the rest only', async (t) => {
+test('hung up: what is in missed, in neither list, or written afterwards is told to the agent with the next call, once, and nobody is notified', async (t) => {
   const { h, out, app, call, start } = await scene(t);
   await start();
   const a = app.said('one', { call });
@@ -51,46 +51,74 @@ test('hung up: what is in missed, in neither list, or written afterwards is pass
   const b = app.said('two', { call });
   await at(h, 1);
   await app.got(app.send({ t: 'call', call, state: 'ended', missed: [{ n: 1, upTo: 'Heard this.' }] }));
-  await until(() => out.read().length === 1);
   h.say(b, 'Too late for the call.');
-  await until(() => out.read().length === 2);
-  await wait(200);
-  assert.deepEqual(out.read().map((x) => [x.kind, x.id, x.text]), [['answer', a, 'Not this. Nor that.'], ['answer', b, 'Too late for the call.']]);
+  await app.end(b);
   assert.equal(h.got.length, 2); // start and end are no turns of the agent
+  // Someone dictating can look at the conversation: nothing is said about it there, and it isn't used up by that.
+  const c = app.said('a dictation');
+  assert.doesNotMatch((await at(h, 2)).prompt, /hear/);
+  h.say(c, 'Written.');
+  await app.end(c);
+  const next = newId();
+  await app.got(app.send({ t: 'call', call: next, state: 'started' }));
+  const d = app.said('three', { call: next });
+  const { prompt } = await at(h, 3);
+  assert.match(prompt, /heard only up to: "Heard this\." Not heard: "Not this\. Nor that\."/);
+  assert.match(prompt, /didn't hear this from you: "Too late for the call\."/);
+  assert.doesNotMatch(prompt, /Written/);
+  h.say(d, 'Yes.');
+  await app.end(d);
+  app.send({ t: 'heard', ns: app.items.filter((i) => i.to === d).map((i) => i.n) });
+  app.said('four', { call: next });
+  assert.doesNotMatch((await at(h, 4)).prompt, /hear/);
+  assert.deepEqual(out.read(), []);
 });
 
-test('news: read aloud in a call, passed on without one', async (t) => {
-  const { h, out, app, call, start } = await scene(t);
+test('news: read aloud in a call, and only in the conversation without one', async (t) => {
+  const { h, out, s, app, call, start } = await scene(t);
   h.agent.write([], { t: 'say', text: 'Before the call.', raw: 'Before the call.' });
-  await until(() => out.read().length === 1);
   await start();
-  h.agent.write([], { t: 'say', text: 'In the call.', raw: 'In the call.' });
-  const i = await app.until(() => app.items.find((x) => x.t === 'say'));
-  assert.deepEqual([i.to, i.call, i.text], [null, call, 'In the call.']);
-  await app.got(app.send({ t: 'call', call, state: 'ended', missed: [{ n: i.n, upTo: null }] }));
-  await until(() => out.read().length === 2);
-  assert.deepEqual(out.read().map((x) => [x.kind, x.text]), [['news', 'Before the call.'], ['news', 'In the call.']]);
+  for (const text of ['In the call. ', 'Two sentences.']) h.agent.write([], { t: 'say', text: text.trim(), raw: text });
+  await app.until(() => app.items.length === 2);
+  assert.deepEqual(app.items.map((i) => [i.to, i.call, i.text]), [[null, call, 'In the call.'], [null, call, 'Two sentences.']]);
+  await app.got(app.send({ t: 'call', call, state: 'ended', missed: [{ n: app.items[0].n, upTo: null }] }));
+  const next = newId();
+  await app.got(app.send({ t: 'call', call: next, state: 'started' }));
+  app.said('hello', { call: next });
+  const { prompt } = await at(h, 0);
+  assert.match(prompt, /didn't hear this from you: "In the call\. Two sentences\."/); // one note, not one per sentence
+  assert.doesNotMatch(prompt, /Before/);
+  assert.deepEqual(out.read(), []);
+  assert.ok(s.log.some((l) => /it stands in the conversation/.test(l)));
 });
 
-test('a dictation: passed on when nobody takes the answer in the app, not when the user does', async (t) => {
+test('a dictation: the app gets the answer, nobody is notified, and the agent is not told anything was missed', async (t) => {
   const { h, out, app } = await scene(t);
   const a = app.said('write a mail');
   await at(h, 0);
   h.say(a, 'Here it is.', false);
   h.agent.write([a], { t: 'insert', text: 'Dear Anna', raw: '', title: 'Mail' });
   h.agent.finish([a]);
-  await until(() => out.read().length === 1);
-  assert.deepEqual([out.read()[0].text, out.read()[0].inserts], ['Here it is.', [{ title: 'Mail', text: 'Dear Anna' }]]);
-  const b = app.said('again');
-  await at(h, 1);
-  h.say(b, 'Taken.');
-  const end = await app.end(b);
-  await app.got(app.send({ t: 'heard', ns: [end.n - 1] }));
-  await wait(1000);
-  assert.equal(out.read().length, 1);
+  await app.end(a);
+  assert.deepEqual(app.items.map((i) => i.t), ['say', 'insert', 'done']);
+  app.said('again');
+  assert.doesNotMatch((await at(h, 1)).prompt, /hear|Here it is/);
+  await wait(300);
+  assert.deepEqual(out.read(), []);
 });
 
-test('the phone is gone in a call: after a while what the user does not hear is passed on; short gaps pass nothing on', async (t) => {
+test('a message that gets no answer while the app is away: its owner is told', async (t) => {
+  const { h, out, app } = await scene(t);
+  const a = app.said('tell me');
+  await at(h, 0);
+  app.close();
+  await wait(100);
+  h.agent.finish([a], { why: 'It stopped.' });
+  await until(() => out.read().length === 1);
+  assert.deepEqual(out.read().map((x) => [x.kind, x.id, x.text, x.said]), [['failed', a, 'It stopped.', 'tell me']]);
+});
+
+test('the phone is gone in a call and never comes back to it: the agent is told in the next one', async (t) => {
   const { h, out, app, d, call, start } = await scene(t);
   await start();
   const a = app.said('one', { call });
@@ -98,45 +126,36 @@ test('the phone is gone in a call: after a while what the user does not hear is 
   app.cut(); // comes back at once
   h.say(a, 'Short gap.');
   await app.end(a);
-  await wait(600);
-  assert.equal(out.read().length, 0);
   app.send({ t: 'heard', ns: [1] });
-  const b = app.said('two', { call });
-  await at(h, 1);
+  app.said('two', { call });
+  const { id: b } = await at(h, 1);
   app.close();
   await wait(50);
   h.say(b, 'Nobody there.');
-  await until(() => out.read().length === 1);
-  assert.equal(out.read()[0].text, 'Nobody there.');
-  // The end arrives later than everything: nothing comes twice.
+  await wait(1400);
   const back = client(d.link, { box: app.box, after: app.n });
   t.after(back.close);
-  await back.got(back.send({ t: 'call', call, state: 'ended', at: null, missed: [{ n: 3, upTo: null }] }));
-  await wait(200);
-  assert.equal(out.read().length, 1);
-});
-
-test('without a notHeard command the agent is told with the next message', async (t) => {
-  const { h, app, call, start } = await scene(t, { more: { commands: {} } });
-  await start();
-  const a = app.said('one', { call });
-  await at(h, 0);
-  h.say(a, 'Unheard words.');
-  await app.end(a);
-  await app.got(app.send({ t: 'call', call, state: 'ended', missed: [{ n: 1, upTo: '' }] }));
-  app.said('next');
-  assert.match((await at(h, 1)).prompt, /didn't hear this from you: "Unheard words\."/);
+  const next = newId();
+  await back.got(back.send({ t: 'call', call: next, state: 'started' })); // the end of the one before never came
+  back.said('three', { call: next });
+  const { prompt } = await at(h, 2);
+  assert.match(prompt, /didn't hear this from you: "Nobody there\."/);
+  assert.doesNotMatch(prompt, /Short gap/);
+  assert.deepEqual(out.read(), []);
 });
 
 test('a message of a call that is over does not open it again', async (t) => {
-  const { h, out, app, call, start } = await scene(t);
+  const { h, app, call, start } = await scene(t);
   await start();
   await app.got(app.send({ t: 'call', call, state: 'ended', missed: [] }));
   const a = app.said('late', { call });
   await at(h, 0);
   h.say(a, 'For no running call.');
-  await until(() => out.read().length === 1);
-  assert.equal(out.read()[0].id, a);
+  await app.end(a);
+  const next = newId();
+  await app.got(app.send({ t: 'call', call: next, state: 'started' }));
+  app.said('hello', { call: next });
+  assert.match((await at(h, 1)).prompt, /didn't hear this from you: "For no running call\."/);
 });
 
 test('two devices: a text for both reaches both, heard on one is heard', async (t) => {
@@ -158,7 +177,7 @@ test('two devices: a text for both reaches both, heard on one is heard', async (
   assert.deepEqual(out.read(), []);
 });
 
-test('back in the call after a long gap: what was passed on is sent all the same, and passed on once, whatever is said of it later', async (t) => {
+test('back in the call after a long gap: all of it still comes, and the agent is told only what was not heard then', async (t) => {
   const { h, out, s, d, app, call, start } = await scene(t, { limits: { goneMs: 400 } });
   await start();
   const a = app.said('tell me', { call });
@@ -170,30 +189,19 @@ test('back in the call after a long gap: what was passed on is sent all the same
   await until(() => s.server.live.size === 0);
   h.agent.write([a], { t: 'insert', text: 'Hi Anna', raw: '', title: 'To Anna' });
   h.say(a, 'And this during the gap.');
-  h.agent.write([], { t: 'say', text: 'The parcel is here.', raw: 'The parcel is here.', title: null }); // news, the call still counts as on
-  await until(() => out.read().length === 2);
-  h.agent.write([], { t: 'say', text: 'And news in the gap.', raw: 'And news in the gap.', title: null });
-  await until(() => out.read().length === 3);
-  const passed = out.read();
-  assert.deepEqual(passed.map((x) => [x.kind, x.text, x.inserts.length]), [['answer', 'It was said before the gap. And this during the gap.', 1], ['news', 'The parcel is here.', 0], ['news', 'And news in the gap.', 0]]);
+  await wait(600);
+  h.agent.write([], { t: 'say', text: 'The parcel is here.', raw: 'The parcel is here.', title: null });
   const back = client(d.link, { box, after: n });
   t.after(back.close);
-  await back.until(() => back.items.length === 5); // all of it still comes, also the news from when it was gone for long
-  assert.deepEqual(back.items.map((i) => i.t), ['insert', 'say', 'done', 'say', 'say']);
-  assert.deepEqual(back.items.slice(3).map((i) => [i.to, i.call, i.text]), [[null, call, 'The parcel is here.'], [null, call, 'And news in the gap.']]);
-  const [, say, , news, late] = back.items;
-  // Heard, talked over, never played, and reported twice: nothing goes out again, and the agent isn't told of it either.
-  back.send({ t: 'heard', ns: [1] });
-  const b = back.said('go on', { call, missed: [{ n: say.n, upTo: 'And this' }, { n: news.n, upTo: null }, { n: late.n, upTo: '' }] });
-  const m = await at(h, 1);
-  assert.doesNotMatch(m.prompt, /the gap|parcel/);
-  h.say(b, 'This one is new.');
-  await back.end(b);
-  const fresh = back.items.findLast((i) => i.t === 'say');
-  await back.got(back.send({ t: 'call', call, state: 'ended', missed: [say, news, late, fresh].map((i) => ({ n: i.n, upTo: '' })) }));
-  await until(() => out.read().length === 4);
-  await wait(900);
-  assert.deepEqual(out.read().slice(3).map((x) => x.text), ['This one is new.']);
+  await back.until(() => back.items.length === 4);
+  assert.deepEqual(back.items.map((i) => i.t), ['insert', 'say', 'done', 'say']);
+  const [, say, , news] = back.items;
+  back.send({ t: 'heard', ns: [1, news.n] });
+  back.said('go on', { call, missed: [{ n: say.n, upTo: 'And this' }] });
+  const { prompt } = await at(h, 1);
+  assert.match(prompt, /heard only up to: "And this" Not heard: "during the gap\."/);
+  assert.doesNotMatch(prompt, /parcel|before the gap/);
+  assert.deepEqual(out.read(), []);
 });
 
 test('a limit in a call is said aloud once per pause: no answer, no news, nothing anyone is told the user missed', async (t) => {
