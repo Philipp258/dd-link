@@ -283,3 +283,24 @@ test('its notifications cannot be set back: the usual chat is told', async (t) =
   await until(() => state() === 'off');
   assert.equal(b.got.filter((x) => /couldn't be set back to "auto"/.test(x)).length, 1);
 });
+
+test('put through again after the request for a summary failed: its answers stay quiet once more', async (t) => {
+  const { b, shed, app, call, say, state, through, back } = await scene(t, { lineMs: 100 });
+  await call('c1', 'started');
+  await through();
+  await until(() => shed.parentNotifications === 'stuck');
+  const id = say('one', 'c1');
+  await until(() => shed.got.length === 1);
+  shed.answer('Yes.');
+  await app.end(id);
+  b.faults.busy = 'thr_shed';
+  back();
+  await until(() => shed.parentNotifications === 'auto');
+  await wait(50);
+  await through();
+  await until(() => shed.parentNotifications === 'stuck');
+  b.faults.busy = null;
+  await call('c1', 'ended');
+  await until(() => state() === 'off');
+  assert.equal(shed.parentNotifications, 'auto');
+});

@@ -446,7 +446,8 @@ export function createCore({ store, name = 'Agent', back = '', instructions, com
   async function tendLine({ chat, state, before, since }) {
     await connectorOf(chat); // its news is heard from now on, and an answer still missing after a restart
     if (goesTo(chat)) {
-      if (before !== null) return;
+      // Something went wrong while they were leaving, and they came back: it may have been set back already.
+      if (before !== null) return void (later.has(chat) && (await connector.setWakes(chat, connector.quiet)));
       // Written down first: after a stop in between it is still known.
       store.run('update lines set before=? where chat=?', await connector.wakes(chat), chat);
       return void (await connector.setWakes(chat, connector.quiet));

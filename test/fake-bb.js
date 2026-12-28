@@ -92,6 +92,7 @@ export async function fakeBb({ chat = 'thr_test', answer = null, port = 0 } = {}
     const other = b.made.find((x) => `${url.pathname}/`.startsWith(`/api/v1/threads/${x.id}/`));
     if (other) {
       if (b.faults.archived === other.id && url.pathname.endsWith('/send')) return reply(409, { code: 'thread_not_writable', message: 'Thread is archived', details: { reason: 'archived' } });
+      if (b.faults.busy === other.id && url.pathname.endsWith('/send')) return reply(503, { message: 'busy' });
       if (b.faults.patch && req.method === 'PATCH') return reply(b.faults.patch, { message: 'no' });
       if (url.pathname.endsWith('/send')) {
         const key = other.id + req.headers['idempotency-key'];

@@ -57,6 +57,7 @@ export default function bb(options) {
     try {
       const j = JSON.parse(text);
       if (j.code === 'thread_not_writable' && ['archived', 'deleted'].includes(j.details?.reason)) gone = true;
+      if (j.code === 'thread_environment_unavailable' && j.details?.reason === 'destroyed') gone = true; // its folder was deleted
       why = j.message || j.error?.message || (typeof j.error === 'string' ? j.error : null) || why;
     } catch {}
     if (r.status === 404 && p.startsWith('/api/v1/threads/')) why = p.startsWith(thread) ? (options.other ? 'that chat does not exist any more' : 'the chat behind this address does not exist any more') : 'its chat does not exist any more';
