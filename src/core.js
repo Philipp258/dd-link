@@ -409,19 +409,40 @@ export function createCore({ store, name = 'Agent', back = '', instructions, com
   let tending = null;
   /** Nobody has to say that a line ends: it does when no call goes to it, and its last answer is written. */
   const tend = () => (tending ||= tendLines().finally(() => (tending = null)));
+  const later = new Map(); // chat -> {why, tries, at, on}: what didn't work with it, and when it is tried again
   async function tendLines() {
     for (const l of store.all("select * from lines where state!='off'")) {
       if (stopping) return;
+      const was = later.get(l.chat);
+      const on = goesTo(l.chat);
+      if (was && was.on === on && now() < was.at) continue;
       try {
         await tendLine(l);
+        later.delete(l.chat);
       } catch (ex) {
         if (stopping) return;
-        log('error', `the chat the user was put through to, ${l.chat}: ${ex.message}`);
-        if (ex.permanent) await endLine(l.chat);
+        const why = ex.message;
+        // Tried again after longer and longer; said once for each reason.
+        const tries = was && was.on === on ? was.tries + 1 : 0;
+        later.set(l.chat, { why, tries, on, at: now() + L.lineMs * [1, 2, 5, 15, 60, 300][Math.min(tries, 5)] });
+        if (!was || was.why !== why) log('error', `the chat the user was put through to, ${l.chat}: ${why}`);
+        if (!ex.permanent || on) continue;
+        // It can't be left as it should: the usual chat has to know, as nobody else hears of it.
+        const said = await connector.tellUsual(`The user was put through to the chat "${l.title}" (${l.chat}) and has left it, but it couldn't be asked for a summary${l.before === null || ex.restored ? '' : `, and whether it notifies its parent chat couldn't be set back to "${l.before}"`}: ${why}. Look there for what was said and what it finished.`, `${l.chat}-${l.since}`).then(() => true, (x) => (log('error', `the usual chat couldn't be told about ${l.chat}: ${x.message}`), false));
+        if (said && !stopping) later.delete(l.chat), await endLine(l.chat);
       }
     }
   }
   const goesTo = (chat) => callsOpen().some((c) => c.line === chat && c.state === 'on');
+  /** The chat a call went to is gone: the call goes on with the usual one, and the user hears it. */
+  function lostLine(m, why) {
+    const { title } = store.get('select title from lines where chat=?', m.line);
+    for (const c of callsOpen().filter((c) => c.line === m.line)) {
+      store.run('update calls set line=null where device=? and id=?', c.device, c.id);
+      put(c.device, 'say', { call: c.id, text: `"${title}" can't be reached any more. You are back with ${name}. Please say that again.` });
+    }
+    log('error', `${m.line}: ${why}; the call goes on with the usual chat`);
+  }
   async function tendLine({ chat, state, before, since }) {
     await connectorOf(chat); // its news is heard from now on, and an answer still missing after a restart
     if (goesTo(chat)) {
@@ -435,13 +456,16 @@ export function createCore({ store, name = 'Agent', back = '', instructions, com
       log('line', `the user left ${chat}`);
     }
     if (store.get(`select id from messages where line=? and state in ${OPEN}`, chat)) return;
-    if (before !== null) {
-      await connector.setWakes(chat, before);
-      store.run('update lines set before=null where chat=?', chat);
+    if (before !== null) await connector.setWakes(chat, before);
+    const again = () => goesTo(chat) && (store.run('update lines set before=null where chat=?', chat), true); // put through again just now
+    if (again()) return;
+    try {
+      // Also when nothing was said to it: what it finished meanwhile, its parent chat wasn't told.
+      if (store.get('select id from messages where line=? and received>=?', chat, since) || (before === 'auto' && (await connector.worked(chat, since)))) await connector.askSummary(chat, `${chat}-${since}`);
+    } catch (ex) {
+      throw Object.assign(ex, { restored: true });
     }
-    if (goesTo(chat)) return; // put through again just now
-    if (store.get('select id from messages where line=? and received>=?', chat, since)) await connector.askSummary(chat, `${chat}-${since}`);
-    if (!goesTo(chat)) await endLine(chat);
+    if (!again()) await endLine(chat);
   }
   async function endLine(chat) {
     store.run("update lines set state='off', before=null where chat=?", chat);
@@ -503,7 +527,7 @@ export function createCore({ store, name = 'Agent', back = '', instructions, com
         const trouble = async (ex) => {
           if (stopping) return;
           const why = String(ex.message || ex).slice(0, 300);
-          health(false, why);
+          if (!m.line) health(false, why);
           store.run('update messages set why=? where id=?', why, m.id);
           // Everyone who waits is told, with the reason, once per reason.
           if (m.why !== why) tx(() => store.all("select id, device from messages where state in ('new','sending')").forEach((x) => outbox.push([x.device, { t: 'state', to: x.id, what: 'waiting', why }])));
@@ -539,8 +563,11 @@ export function createCore({ store, name = 'Agent', back = '', instructions, com
           if (stopping) return;
           if (ex.sure || ex.permanent) tx(() => getMessage(m.id).state === 'sending' && setState(m, 'new', { quiet: true }));
           if (ex.permanent) {
-            health(false, ex.message);
-            tx(() => finish([m.id], { why: ex.message, again: false }));
+            if (!m.line) health(false, ex.message);
+            tx(() => {
+              finish([m.id], { why: ex.message, again: false });
+              if (m.line && ex.gone) lostLine(m, ex.message);
+            });
           } else await trouble(ex);
         }
       }
@@ -610,9 +637,10 @@ export function createCore({ store, name = 'Agent', back = '', instructions, com
     /**
      * A piece of the answer (see pieces.js). Without ids: news. text: which of the agent's texts it is from, if it can write
      * several for one message. In a call only the first one is read aloud, so that the user can stay on one point; the rest,
-     * and news, the agent is told as not heard with the next message.
+     * and news, the agent is told as not heard with the next message. joined: those of ids for which it can't be told which
+     * text is the answer; for them all are read.
      */
-    write: (ids, piece, text = '') =>
+    write: (ids, piece, text = '', joined = []) =>
       tx(() => {
         goesOn();
         const grp = crypto.randomUUID();
@@ -621,7 +649,7 @@ export function createCore({ store, name = 'Agent', back = '', instructions, com
           for (const m of newest(ids)) {
             if (m.state !== 'working') setState(m, 'working');
             if (piece.t === 'say' && m.answer === null) store.run('update messages set answer=? where id=?', text, m.id);
-            if (m.call && piece.t === 'say' && (m.answer ?? text) !== text) unread(m.device, { to: m.id, call: m.call, ...item });
+            if (m.call && piece.t === 'say' && (m.answer ?? text) !== text && !joined.includes(m.id)) unread(m.device, { to: m.id, call: m.call, ...item });
             else put(m.device, piece.t, { to: m.id, call: m.call, ...item });
           }
           return;

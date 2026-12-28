@@ -227,3 +227,59 @@ test('the app is gone in the middle: the chat is left, and has the user again wh
   s.core.frame(1, { t: 'call', id: 'hung-up-now', call: 'c1', state: 'ended' });
   await until(() => state() === 'off' && shed.got.length === 4);
 });
+
+test('an archived chat: the call goes on with the usual one and the user hears it; nothing waits, and the usual chat is told', async (t) => {
+  const { b, shed, s, app, call, say, state, through } = await scene(t);
+  await call('c1', 'started');
+  await through();
+  await until(() => shed.parentNotifications === 'stuck');
+  shed.answer('x', { request: false });
+  b.faults.archived = 'thr_shed';
+  const lost = await app.end(say('are you there?', 'c1'));
+  assert.match(lost.why, /archived/);
+  await app.until(() => app.items.some((i) => i.t === 'say' && i.to === null && /"Garden shed" can't be reached any more\. You are back with Ada\./.test(i.text)));
+  const next = say('and now?', 'c1');
+  await app.end(next);
+  assert.equal(app.text(next), 'The usual chat answers this.');
+  await until(() => state() === 'off');
+  assert.equal(shed.parentNotifications, 'auto');
+  assert.equal(b.got.filter((x) => /"Garden shed" \(thr_shed\).*couldn't be asked for a summary: .*archived/.test(x)).length, 1);
+  assert.equal(s.store.getKv('health').ok, true); // the usual chat can be reached
+});
+
+test('what a chat finished while the user was through to it is asked for, also when they said nothing', async (t) => {
+  const { shed, call, state, through } = await scene(t);
+  await call('c1', 'started');
+  await through();
+  await until(() => shed.parentNotifications === 'stuck');
+  shed.answer('The report is finished: 42.', { request: false });
+  await call('c1', 'ended');
+  await until(() => state() === 'off');
+  assert.equal(shed.got.length, 1);
+  assert.match(shed.got[0], /finished in the meantime/);
+});
+
+test('bb is away when the user leaves: tried again less and less often, said once, and all is set back in the end', async (t) => {
+  const { b, shed, s, call, state, through } = await scene(t);
+  await call('c1', 'started');
+  await through();
+  await until(() => shed.parentNotifications === 'stuck');
+  b.faults.http = 503;
+  await call('c1', 'ended');
+  await wait(900);
+  assert.equal(s.log.filter((l) => /put through to, thr_shed/.test(l)).length, 1);
+  b.faults.http = 0;
+  await until(() => state() === 'off');
+  assert.equal(shed.parentNotifications, 'auto');
+});
+
+test('its notifications cannot be set back: the usual chat is told', async (t) => {
+  const { b, shed, call, state, through } = await scene(t);
+  await call('c1', 'started');
+  await through();
+  await until(() => shed.parentNotifications === 'stuck');
+  b.faults.patch = 400;
+  await call('c1', 'ended');
+  await until(() => state() === 'off');
+  assert.equal(b.got.filter((x) => /couldn't be set back to "auto"/.test(x)).length, 1);
+});

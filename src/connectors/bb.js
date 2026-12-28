@@ -53,15 +53,18 @@ export default function bb(options) {
     }
     if (r.ok) return text ? JSON.parse(text) : null;
     let why = text.slice(0, 200);
+    let gone = r.status === 404 && p.startsWith('/api/v1/threads/');
     try {
       const j = JSON.parse(text);
+      if (j.code === 'thread_not_writable' && ['archived', 'deleted'].includes(j.details?.reason)) gone = true;
       why = j.message || j.error?.message || (typeof j.error === 'string' ? j.error : null) || why;
     } catch {}
-    if (r.status === 404 && p.startsWith('/api/v1/threads/')) why = p.startsWith(thread) ? 'the chat behind this address does not exist any more' : 'its chat does not exist any more';
+    if (r.status === 404 && p.startsWith('/api/v1/threads/')) why = p.startsWith(thread) ? (options.other ? 'that chat does not exist any more' : 'the chat behind this address does not exist any more') : 'its chat does not exist any more';
     throw Object.assign(new Error(`bb: ${why || 'HTTP ' + r.status}`), {
       status: r.status,
+      gone, // the chat was deleted or archived: trying again doesn't help
       sure: r.status < 500,
-      permanent: r.status >= 400 && r.status < 500 && ![401, 403, 408, 409, 423, 425, 429].includes(r.status),
+      permanent: gone || r.status >= 400 && r.status < 500 && ![401, 403, 408, 409, 423, 425, 429].includes(r.status),
     });
   }
   const events = (q) => api('GET', `${thread}/events?${new URLSearchParams(q)}`);
@@ -128,6 +131,7 @@ export default function bb(options) {
       if (id) delete s.asked[d.requestId], agent.finish([id], { why: `bb didn't pass it on${d.message || d.reason ? `: ${d.message || d.reason}` : ''}.`, again: true });
     } else if (e.type === 'turn/started') {
       const t = turnOf(turn);
+      t.fresh = true;
       if (!s.paused) return;
       // Whatever began it (bb's own "Please continue.", or another message that came first): the agent goes on with
       // everything it had, and bb goes on no second time.
@@ -136,10 +140,15 @@ export default function bb(options) {
     }
     else if (e.type === 'turn/input/accepted') {
       const id = s.asked[d.clientRequestId];
+      const { fresh } = turnOf(turn);
+      turnOf(turn).fresh = false;
       if (!id) return;
       for (const k of Object.keys(s.asked)) if (s.asked[k] === id) delete s.asked[k];
       const { ids } = turnOf(turn);
       if (!ids.includes(id)) ids.push(id);
+      // It came into a turn that runs already. What the agent writes next may still be about something else, and
+      // nothing tells which of its texts is the answer: they all count.
+      if (!fresh) (turnOf(turn).joined ||= []).push(id);
       agent.working([id]);
     } else if (e.type === 'item/agentMessage/delta') {
       const i = itemOf(d.itemId, turn);
@@ -243,10 +252,10 @@ export default function bb(options) {
   }
 
   // What it answers is decided when a text begins: a message that comes in the middle of it isn't answered by it.
-  const itemOf = (id, turn) => (s.items[id] ||= { id, turn, ids: [...turnOf(turn).ids], text: '', out: 0 });
+  const itemOf = (id, turn) => (s.items[id] ||= { id, turn, ids: [...turnOf(turn).ids], joined: [...(turnOf(turn).joined || [])], text: '', out: 0 });
   function write(i, final) {
     const all = pieces(i.text, { final, only: !i.ids.length });
-    for (const p of all.slice(i.out)) agent.write(i.ids, p, i.id);
+    for (const p of all.slice(i.out)) agent.write(i.ids, p, i.id, i.joined);
     i.out = Math.max(i.out, all.length);
     if (i.ids.length && all.length) turnOf(i.turn).wrote = true;
   }
@@ -464,7 +473,7 @@ export default function bb(options) {
 
   const other = (id) => `/api/v1/threads/${encodeURIComponent(id)}`;
   const lines = {
-    line: (id) => bb({ ...options, chat: id }),
+    line: (id) => bb({ ...options, chat: id, other: true }),
     async look(id) {
       if (id === chat) throw new Error('That is the chat the user talks to anyway.');
       const t = await api('GET', other(id)).catch((ex) => {
@@ -477,11 +486,18 @@ export default function bb(options) {
     wakes: async (id) => (await api('GET', other(id))).parentNotifications,
     setWakes: (id, parentNotifications) => api('PATCH', other(id), { parentNotifications }),
     quiet: 'stuck',
+    /** Whether it finished something since then. */
+    async worked(id, since) {
+      const [e] = await eventsOf(id, { types: 'turn/completed', order: 'desc', limit: 1 });
+      return Boolean(e && e.createdAt >= since);
+    },
+    /** What the usual chat has to know about another one. */
+    tellUsual: (text, key) => send(chat, `[voice app] ${text}`, 'dd-link-line-' + key),
     /** key: the same for the same request, so that asking again after a lost reply isn't a second one. */
     async askSummary(id, key) {
       const t = await api('GET', other(id));
       const how = t.parentThreadId === chat && t.parentNotifications === 'auto' ? 'Your answer to this message goes there by itself.' : `Send it with: bb thread tell ${chat} --message-file -`;
-      await send(id, `[voice app] The user isn't on the phone with you any more; nothing you write is read aloud now. Write a short summary for the chat they usually talk to: what they decided, what they asked for, and what is still open. ${how}`, 'dd-link-summary-' + key);
+      await send(id, `[voice app] The user isn't on the phone with you any more; nothing you write is read aloud now. Write a short summary for the chat they usually talk to: what they decided, what they asked for, what is still open, and what you finished in the meantime that it hasn't heard of. ${how}`, 'dd-link-summary-' + key);
     },
   };
 

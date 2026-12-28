@@ -93,6 +93,25 @@ test('in a call, what it writes in the same turn after its answer is not read al
   assert.equal(JSON.parse(again.store.get("select frame from items where t='unread'").frame).to, id);
 });
 
+test('in a call, a message that comes into a running turn: a text about something else does not take the place of its answer', async (t) => {
+  const { b, app } = await scene(t);
+  await app.got(app.send({ t: 'call', call: 'c1', state: 'started' }));
+  const one = app.said('look it up', { call: 'c1' });
+  await until(() => b.got.length === 1);
+  const turn = b.start();
+  b.accept(request(b), turn);
+  b.write(turn, 'I am looking.');
+  await app.until(() => app.text(one));
+  const two = app.said('what time is it?', { call: 'c1' });
+  await until(() => b.got.length === 2);
+  b.accept(request(b, 1), turn);
+  b.write(turn, 'It costs forty euros.'); // begun before it saw the second message
+  b.write(turn, 'It is five past nine.');
+  b.end(turn);
+  await app.end(two);
+  assert.equal(app.text(two), 'It costs forty euros. It is five past nine.');
+});
+
 test('how a turn can fail: each time the reason arrives', async (t) => {
   const { b, app } = await scene(t);
   const cases = [

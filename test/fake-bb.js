@@ -91,6 +91,8 @@ export async function fakeBb({ chat = 'thr_test', answer = null, port = 0 } = {}
     if (url.pathname.endsWith('/rpc/decision.get')) return b.decision === undefined ? reply(404, { message: 'no such plugin' }) : reply(200, { ok: true, result: b.decision && { ...b.decision, observedAt: Math.min(b.decision.observedAt, Date.now()) } });
     const other = b.made.find((x) => `${url.pathname}/`.startsWith(`/api/v1/threads/${x.id}/`));
     if (other) {
+      if (b.faults.archived === other.id && url.pathname.endsWith('/send')) return reply(409, { code: 'thread_not_writable', message: 'Thread is archived', details: { reason: 'archived' } });
+      if (b.faults.patch && req.method === 'PATCH') return reply(b.faults.patch, { message: 'no' });
       if (url.pathname.endsWith('/send')) {
         const key = other.id + req.headers['idempotency-key'];
         if (!keys.has(key)) keys.set(key, true), other.got.push(JSON.parse(raw).input[0].text), other.take(other.got.at(-1));
@@ -151,7 +153,7 @@ export async function fakeBb({ chat = 'thr_test', answer = null, port = 0 } = {}
 }
 /** Answers every message in a turn of its own. */
 export const obedient = (text = (id) => `This is the first sentence for ${id}. And here comes the second one for it.`) => (b, prompt, request) => {
-  const id = /\[request: ([\w-]+)\]/.exec(prompt)[1];
+  const id = /\[request: ([\w-]+)\]/.exec(prompt)?.[1];
   const t = b.start();
   b.accept(request, t);
   b.write(t, text(id));
