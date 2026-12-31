@@ -1,13 +1,13 @@
 # dd-link
 
-**Talk to Claude Code, or another agent of your own, from your phone or Mac. You speak, it works on your machine, and you hear the answer.**
+**Talk to Claude Code, or another agent of your own, from your phone or computer. You speak, it works on your machine, and you hear the answer.**
 
-The talking happens in a voice app, [Dictate & Delegate](https://github.com/Philipp258/dictate-and-delegate) (Android and Mac, free and open source). The app writes down what you say and reads answers aloud, but it doesn't know any agent. dd-link is the missing piece between the two: a small service that runs next to your agent.
+The talking happens in a voice app, [Dictate & Delegate](https://github.com/Philipp258/dictate-and-delegate) (Android, Mac, Windows and Linux; free and open source). The app writes down what you say and reads answers aloud, but it doesn't know any agent. dd-link is the missing piece between the two: a small service that runs next to your agent.
 
 <p align="center">
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="docs/images/way-dark.svg">
-<img src="docs/images/way-light.svg" width="620" alt="The voice app on your phone or Mac sends what you say as text to dd-link on your computer or server. dd-link passes it to your agent and sends the answer back.">
+<img src="docs/images/way-light.svg" width="620" alt="The voice app on your phone or computer sends what you say as text to dd-link on the machine your agent runs on. dd-link passes it to your agent and sends the answer back.">
 </picture>
 </p>
 
@@ -28,7 +28,7 @@ You need:
 - an agent on a Linux machine or a Mac: Claude Code, a chat in [bb](https://getbb.app) (a free app that runs coding agents as chats on your machine), or any program that reads text and prints an answer. It is used every day with bb on Linux; Claude Code alone and the Mac were tried once ([known gaps](#known-gaps)).
 - [Node.js](https://nodejs.org) 22.13 or newer on that machine
 - a way for your phone to reach it: [Tailscale](https://tailscale.com/download) (free) for a computer at home, or [Caddy](https://caddyserver.com/docs/install) on a server with a public address. Not needed if the app runs on the same machine.
-- the [voice app](https://github.com/Philipp258/dictate-and-delegate) on your phone or Mac. It needs your own keys at the model providers, which you pay per use.
+- the [voice app](https://github.com/Philipp258/dictate-and-delegate) on your phone or computer. It needs your own keys at the model providers, which you pay per use.
 
 **1. Install it** on the machine your agent runs on:
 
@@ -47,7 +47,7 @@ dd-link setup --agent claude --folder ~/my-project --address funnel --device Pho
 
 **3. Tell your agent about the voice app:** put the text of [for-your-agent.md](for-your-agent.md) into its own instructions, for Claude Code into the `CLAUDE.md` of its folder. It says what your agent can't know by itself: that its answers are read aloud, and how to mark a text you want to insert.
 
-**4. Put the link into the app:** Settings → Assistant, then paste or scan it. The app tries it at once and says what works. The link works once; another device gets its own.
+**4. Put the link into the app:** Assistants → Connect an assistant, then paste it, or open or scan it on the phone. The app tries it at once and says what works. The link works once; another device gets its own.
 
 **5. Try it.** Start a call in the app and ask your agent something. If nothing comes back, `dd-link status` says whether the agent is there and what failed.
 
@@ -70,7 +70,7 @@ dd-link setup --agent bb --chat thr_abc123 --address caddy --device Phone
 dd-link setup --agent command --command 'cat >> ~/notes.txt; echo Noted.' --plain --address local --device Mac
 ```
 
-(`--device` is a name of your choice for the first phone or Mac.)
+(`--device` is a name of your choice for the first phone or computer.)
 
 ### The address
 
