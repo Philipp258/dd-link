@@ -20,9 +20,10 @@ export default function command({ command, plain = false, cwd, maxMs = 30 * 60_0
     let text = '';
     let err = '';
     let out = 0;
+    let wrote = false;
     const write = (final) => {
       const all = pieces(text, { final });
-      for (const p of all.slice(out)) agent.write([m.id], p);
+      for (const p of all.slice(out)) agent.write([m.id], p), (wrote ||= !p.news);
       out = all.length;
     };
     const t = setTimeout(() => ((err = `it took longer than ${maxMs / 60_000} minutes`), kill(child)), maxMs);
@@ -37,7 +38,7 @@ export default function command({ command, plain = false, cwd, maxMs = 30 * 60_0
       now = null;
       agent.tx(() => {
         write(true);
-        agent.finish([m.id], why ? { why, again: true } : out ? undefined : { why: 'The command finished without an answer.', again: false });
+        agent.finish([m.id], why ? { why, again: true } : wrote ? undefined : { why: 'The command finished without an answer.', again: false });
       });
       next();
     };

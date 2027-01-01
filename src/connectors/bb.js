@@ -171,7 +171,7 @@ export default function bb(options) {
       delete s.turns[turn];
       if (!t.ids.length) return;
       if (d.status !== 'completed') suspend(t.ids, failure(d, t.error), { wrote: t.wrote, stop: d.status === 'interrupted', at: e.createdAt });
-      else if (!t.wrote) agent.finish(t.ids, { why: 'The agent finished without writing an answer.', again: false });
+      else if (!t.wrote) agent.finish(t.ids, { why: t.news ? 'The agent wrote only news, no answer to this. The news stands in the conversation.' : 'The agent finished without writing an answer.', again: false });
       else agent.finish(t.ids);
     } else agent.forgot(); // summarised or cleared
   }
@@ -258,7 +258,8 @@ export default function bb(options) {
     const all = pieces(i.text, { final, only: !i.ids.length });
     for (const p of all.slice(i.out)) agent.write(i.ids, p, i.id, i.joined);
     i.out = Math.max(i.out, all.length);
-    if (i.ids.length && all.length) turnOf(i.turn).wrote = true;
+    if (i.ids.length && all.some((p) => !p.news)) turnOf(i.turn).wrote = true;
+    if (all.some((p) => p.news)) turnOf(i.turn).news = true;
   }
 
   // ---- meetings: each in a chat of its own below this one, or in this one

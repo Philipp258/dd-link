@@ -636,7 +636,7 @@ export function createCore({ store, name = 'Agent', back = '', instructions, com
         if (calls.size) store.setKv('pauseSaid', true);
       }),
     /**
-     * A piece of the answer (see pieces.js). Without ids: news. text: which of the agent's texts it is from, if it can write
+     * A piece of the answer (see pieces.js). Without ids, or marked as news by the agent: news. text: which of the agent's texts it is from, if it can write
      * several for one message. In a call only the first one is read aloud, so that the user can stay on one point; the rest,
      * and news, the agent is told as not heard with the next message. joined: those of ids for which it can't be told which
      * text is the answer; for them all are read.
@@ -646,7 +646,7 @@ export function createCore({ store, name = 'Agent', back = '', instructions, com
         goesOn();
         const grp = crypto.randomUUID();
         const item = { grp, raw: piece.raw, title: piece.title, text: piece.text, fate: 'open', line };
-        if (ids.length) {
+        if (ids.length && !piece.news) {
           for (const m of newest(ids)) {
             if (m.state !== 'working') setState(m, 'working');
             if (piece.t === 'say' && m.answer === null) store.run('update messages set answer=? where id=?', text, m.id);

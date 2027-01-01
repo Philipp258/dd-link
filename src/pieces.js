@@ -40,17 +40,19 @@ function sentences(s, whole) {
 
 /**
  * text: everything written so far. final: nothing more follows. only: the agent wrote this without being asked, so only
- * what it marked is for the user. Returns [{t: 'say'|'insert', text, raw, title}].
+ * what it marked is for the user. Returns [{t: 'say'|'insert', text, raw, title}]; with news: true when the agent marked it as
+ * news in a text that answers a message, so that nobody takes it for the answer.
  */
 export function pieces(text, { final = false, only = false } = {}) {
   const s = final ? text : text.slice(0, settled(text));
   const out = [];
   let inside = null; // open <insert>
   let telling = !only;
+  let news = false; // open <tell> in an answer
   let at = 0;
   let plain = '';
   const flush = (whole) => {
-    for (const raw of sentences(plain, whole)) out.push({ t: 'say', text: raw.trim(), raw, title: null });
+    for (const raw of sentences(plain, whole)) out.push({ t: 'say', text: raw.trim(), raw, title: null, ...(news && { news }) });
     plain = '';
   };
   TAG.lastIndex = 0;
@@ -59,7 +61,7 @@ export function pieces(text, { final = false, only = false } = {}) {
     const tag = name.toLowerCase();
     if (inside) {
       if (tag !== 'insert' || !close) continue; // part of the text to insert
-      if (telling) out.push({ t: 'insert', text: s.slice(at, m.index).replace(/^\r?\n|\r?\n$/g, ''), raw: '', title: inside.title });
+      if (telling) out.push({ t: 'insert', text: s.slice(at, m.index).replace(/^\r?\n|\r?\n$/g, ''), raw: '', title: inside.title, ...(news && { news }) });
       inside = null;
     } else {
       if (telling) plain += s.slice(at, m.index);
@@ -70,12 +72,15 @@ export function pieces(text, { final = false, only = false } = {}) {
       } else if (only) {
         if (telling) flush(true);
         telling = !close;
+      } else {
+        flush(true);
+        news = !close;
       }
     }
     at = m.index + all.length;
   }
   if (inside) {
-    if (final && telling) out.push({ t: 'insert', text: s.slice(at).trim(), raw: '', title: inside.title });
+    if (final && telling) out.push({ t: 'insert', text: s.slice(at).trim(), raw: '', title: inside.title, ...(news && { news }) });
   } else {
     if (telling) plain += s.slice(at);
     flush(final);

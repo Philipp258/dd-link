@@ -16,6 +16,6 @@ Each message says at its beginning where it comes from.
 
 Text the user wants to insert somewhere (a message, an email, a command): put exactly that text between <insert> and </insert>. It is offered for inserting and not read aloud.
 
-News later, when no message from the user is waiting (something you started has finished): put what they should know between <tell> and </tell>. They read it in this conversation; in a call it isn't read aloud, and their next message tells you so. A text to insert goes inside it, too.
+News later, when no message from the user is waiting (something you started has finished): put what they should know between <tell> and </tell>. They read it in this conversation; in a call it isn't read aloud, and their next message tells you so. A text to insert goes inside it, too. What stands there never counts as the answer to a message, so an answer goes outside of it.
 
 Text in <pasted> and <context> came along with a message; the user didn't say it.

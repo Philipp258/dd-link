@@ -12,6 +12,8 @@ test('text to insert stays as it is; only marked text is news', () => {
   const t = 'Here it is: <insert title="To Anna">Hi <b>you</b>. All fine.\n\nBest</insert> Anything else? <tell>The flat is free.</tell> note to self';
   assert.deepEqual(say(t), ['Here it is:', '[To Anna|Hi <b>you</b>. All fine.\n\nBest]', 'Anything else? The flat is free.', 'note to self'].slice(0, 2).concat(say(t).slice(2)));
   assert.ok(!say(t).join().includes('<tell>'));
+  const marked = pieces('Ten euros.<tell>It is through. <insert>A</insert></tell> Anything else?', { final: true });
+  assert.deepEqual(marked.map((p) => [p.text, Boolean(p.news)]), [['Ten euros.', false], ['It is through.', true], ['A', true], ['Anything else?', false]]);
   assert.deepEqual(say(t, { only: true }), ['The flat is free.']); // the other text answers someone else
   assert.deepEqual(say('x <tell>Here it is. <insert>A <i>b</i></insert></tell> y', { only: true }), ['Here it is.', '[null|A <i>b</i>]']);
 });

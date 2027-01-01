@@ -18,7 +18,7 @@ export default function claude({ folder, model = null, args = [], bin = 'claude'
 
   function write(final) {
     const all = pieces(turn.text, { final, only: !turn.block.length });
-    for (const p of all.slice(turn.out)) agent.write(turn.block, p, turn.textId), (turn.wrote = true);
+    for (const p of all.slice(turn.out)) agent.write(turn.block, p, turn.textId), (turn.wrote ||= !p.news);
     turn.out = Math.max(turn.out, all.length);
   }
   function start() {

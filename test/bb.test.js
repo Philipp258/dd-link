@@ -112,6 +112,58 @@ test('in a call, a message that comes into a running turn: a text about somethin
   assert.equal(app.text(two), 'It costs forty euros. It is five past nine.');
 });
 
+// What the user dictates can come into a turn that is about something else, whose news the agent writes first.
+for (const streamed of [false, true]) test(`news written just after a message came in is not its answer${streamed ? ', also while it is being written' : ''}`, async (t) => {
+  const { b, s, app } = await scene(t);
+  const turn = b.start(); // about something else: a job has finished
+  const id = app.said('what does a memory card cost?');
+  await until(() => b.got.length === 1);
+  b.accept(request(b), turn);
+  if (streamed) {
+    b.push('item/agentMessage/delta', { itemId: 'n', delta: '<tell>**Backup:** it is through. It took' }, turn);
+    await until(() => s.log.some((l) => l.startsWith('news')));
+    b.push('item/agentMessage/delta', { itemId: 'n', delta: ' an hour.</te' }, turn);
+    b.push('item/agentMessage/delta', { itemId: 'n', delta: 'll>' }, turn);
+    b.push('item/completed', { item: { type: 'agentMessage', id: 'n', text: '<tell>**Backup:** it is through. It took an hour.</tell>' } }, turn);
+  } else b.write(turn, '<tell>**Backup:** it is through. It took an hour.</tell>');
+  b.write(turn, 'About ten euros.');
+  b.end(turn);
+  assert.equal((await app.end(id)).t, 'done');
+  assert.equal(app.text(id), 'About ten euros.');
+  assert.ok(!JSON.stringify(app.items).includes('Backup'));
+  assert.ok(s.log.some((l) => l.startsWith('news'))); // it stands in the conversation, and the log says so
+});
+
+test('in a call, news before the answer: only the answer is read aloud, and the agent is told that the news was not heard', async (t) => {
+  const { b, app } = await scene(t);
+  await app.got(app.send({ t: 'call', call: 'c1', state: 'started' }));
+  const one = app.said('what does it cost?', { call: 'c1' });
+  await until(() => b.got.length === 1);
+  const turn = b.start();
+  b.accept(request(b), turn);
+  b.write(turn, '<tell>The backup is through.</tell>');
+  b.write(turn, 'About ten euros.');
+  b.end(turn);
+  await app.end(one);
+  assert.equal(app.text(one), 'About ten euros.'); // the news didn't take the place of the first text
+  app.said('fine', { call: 'c1' });
+  await until(() => b.got.length === 2);
+  assert.match(b.got[1], /didn't hear this from you: "The backup is through\."/);
+});
+
+test('only news and no answer: the message does not count as answered, and says so', async (t) => {
+  const { b, app } = await scene(t);
+  const id = app.said('what does it cost?');
+  await until(() => b.got.length === 1);
+  const turn = b.start();
+  b.accept(request(b), turn);
+  b.write(turn, '<tell>The backup is through.</tell>');
+  b.end(turn);
+  const end = await app.end(id);
+  assert.equal(end.t, 'failed');
+  assert.match(end.why, /only news, no answer/);
+});
+
 test('how a turn can fail: each time the reason arrives', async (t) => {
   const { b, app } = await scene(t);
   const cases = [
